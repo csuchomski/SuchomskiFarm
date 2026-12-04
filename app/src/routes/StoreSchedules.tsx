@@ -24,6 +24,7 @@ import {
 } from "../lib/schedules";
 import { weeklyCommitment } from "../lib/forecast";
 import { useWorkspace } from "../lib/workspace";
+import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
 
 /**
@@ -261,7 +262,7 @@ export default function StoreSchedules() {
 
           {active.length === 0 && !adding ? (
             <Callout>
-              No standing orders yet. A customer can start one from the <Link to="/shop">shop</Link>, or you can add
+              No standing orders yet. A customer can start one from the <ShopLink>shop</ShopLink>, or you can add
               one here on their behalf.
             </Callout>
           ) : (

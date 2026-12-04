@@ -2,6 +2,7 @@ import { NavLink } from "react-router-dom";
 import { alerts, groupsForModules, settings, topLevel, type NavItem } from "./nav";
 import { useWorkspace } from "../../lib/workspace";
 import { useStoreAlertCount } from "../../lib/store-alerts";
+import { ShopLink } from "./ShopLink";
 import "./rail.css";
 
 function RailRow({ item, count }: { item: NavItem; count?: { n: number; label: string } }) {
@@ -66,9 +67,7 @@ export function Rail() {
       <div className="rail__detached">
         <RailRow item={settings} />
       </div>
-      <NavLink to="/shop" className="rail__footer-link">
-        Farm store ↗
-      </NavLink>
+      <ShopLink className="rail__footer-link">Farm store ↗</ShopLink>
     </aside>
   );
 }

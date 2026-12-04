@@ -45,6 +45,7 @@ import {
 } from "../lib/payment-methods";
 import { maxOffer, quantityLabel, quantityOptions, stepFor } from "../lib/quantities";
 import { fetchMyJars, jarRule, jarsFor, jarWords } from "../lib/jars";
+import { storeBuildFarm } from "../lib/store-sites";
 import "./customer-store.css";
 
 type Fetch =
@@ -153,7 +154,7 @@ export default function CustomerStore() {
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const [products, orders, schedules, profile, methods, jars] = await Promise.all([
+    const [everyProduct, everyOrder, schedules, profile, methods, jars] = await Promise.all([
       fetchShop(),
       fetchMyOrders(userId),
       fetchMySchedules(userId),
@@ -164,6 +165,14 @@ export default function CustomerStore() {
       // The jar count is a courtesy line; the shop still sells without it.
       fetchMyJars(userId).catch(() => new Map<number, number>()),
     ]);
+    // On a farm's own site (lib/store-sites), that farm and nothing else: its
+    // shelves, and a customer's history with it. Another farm with a store on
+    // Grazerbook never shows there. (Weekly pickups need no filter: the page
+    // already shows only the farm being shopped's.)
+    const products =
+      storeBuildFarm === null ? everyProduct : everyProduct.filter((p) => p.business_id === storeBuildFarm);
+    const ours = new Set(products.map((p) => p.id));
+    const orders = storeBuildFarm === null ? everyOrder : everyOrder.filter((o) => ours.has(o.product_id));
     const farmNames = await fetchShopFarmNames([...new Set(products.map((p) => p.business_id))]);
     setResult({ state: "ok", products, farmNames, orders, schedules, profile, methods, jars });
   }, [userId]);

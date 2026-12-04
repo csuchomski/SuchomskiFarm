@@ -22,6 +22,7 @@ import {
 } from "../lib/orders";
 import { fetchPaymentMethods, methodCodes, type PaymentMethodOption } from "../lib/payment-methods";
 import { useWorkspace } from "../lib/workspace";
+import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
 
 /**
@@ -299,7 +300,7 @@ export default function StoreOrders() {
 
           {open.length === 0 ? (
             <Callout>
-              Nothing is waiting to be collected. Reservations made in the <Link to="/shop">shop</Link> appear here,
+              Nothing is waiting to be collected. Reservations made in the <ShopLink>shop</ShopLink> appear here,
               and you can add one yourself with "Reserve for someone".
             </Callout>
           ) : (

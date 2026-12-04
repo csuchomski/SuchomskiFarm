@@ -40,6 +40,22 @@
   flex: none;
 }
 
+/* Back to Grazerbook, for the farm's own people: the header's right-hand
+   word, in the link colour, with room for a thumb. */
+.customer-shell__back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--herd-green);
+  text-decoration: none;
+}
+
+.customer-shell__back:hover,
+.customer-shell__back:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .customer-shell__body {
   flex: 1;
 }

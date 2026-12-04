@@ -26,6 +26,9 @@ export function CustomerShell({
   /** Per-tab counts, shown beside the label. Omitted keys show nothing —
    * a zero is not worth the ink. */
   counts,
+  /** In place of "Farm store" at the right of the header — the way back to
+   *  Grazerbook, for the farm's own people only. */
+  headerLink,
 }: {
   children: ReactNode;
   activeTab?: CustomerTab;
@@ -33,6 +36,7 @@ export function CustomerShell({
   headerEyebrow?: string;
   farmName?: string | null;
   counts?: Partial<Record<CustomerTab, number>>;
+  headerLink?: { href: string; label: string };
 }) {
   return (
     <div className="customer-shell-page">
@@ -42,7 +46,13 @@ export function CustomerShell({
             {farmName ?? "Suchomski"}
             <span style={{ color: "var(--herd-green)" }}>.</span>
           </div>
-          <div className="eyebrow">{headerEyebrow}</div>
+          {headerLink ? (
+            <a className="eyebrow customer-shell__back" href={headerLink.href}>
+              {headerLink.label}
+            </a>
+          ) : (
+            <div className="eyebrow">{headerEyebrow}</div>
+          )}
         </header>
 
         {/* Only rendered when the page is actually driving them. The

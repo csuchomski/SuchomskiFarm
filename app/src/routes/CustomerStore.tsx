@@ -7,6 +7,7 @@ import { useOptionalWorkspace } from "../lib/workspace";
 import {
   cancelOrder,
   chooseShopFarm,
+  fetchMyFarmIds,
   fetchMyOrders,
   fetchProfile,
   fetchShop,
@@ -45,7 +46,7 @@ import {
 } from "../lib/payment-methods";
 import { maxOffer, quantityLabel, quantityOptions, stepFor } from "../lib/quantities";
 import { fetchMyJars, jarRule, jarsFor, jarWords } from "../lib/jars";
-import { storeBuildFarm } from "../lib/store-sites";
+import { GRAZERBOOK_URL, storeBuildFarm } from "../lib/store-sites";
 import "./customer-store.css";
 
 type Fetch =
@@ -63,6 +64,8 @@ type Fetch =
       /** How many of each farm's jars this customer has, by business id. A
        * farm is here only once a jar of theirs has gone home with them. */
       jars: Map<number, number>;
+      /** The farms this person works on. A customer works on none. */
+      myFarms: Set<number>;
     };
 
 /** Which thing on the Pickup tab is being handed over right now. Orders and
@@ -154,7 +157,7 @@ export default function CustomerStore() {
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const [everyProduct, everyOrder, schedules, profile, methods, jars] = await Promise.all([
+    const [everyProduct, everyOrder, schedules, profile, methods, jars, myFarms] = await Promise.all([
       fetchShop(),
       fetchMyOrders(userId),
       fetchMySchedules(userId),
@@ -164,6 +167,7 @@ export default function CustomerStore() {
       fetchShopPaymentMethods(),
       // The jar count is a courtesy line; the shop still sells without it.
       fetchMyJars(userId).catch(() => new Map<number, number>()),
+      fetchMyFarmIds(userId),
     ]);
     // On a farm's own site (lib/store-sites), that farm and nothing else: its
     // shelves, and a customer's history with it. Another farm with a store on
@@ -174,7 +178,7 @@ export default function CustomerStore() {
     const ours = new Set(products.map((p) => p.id));
     const orders = storeBuildFarm === null ? everyOrder : everyOrder.filter((o) => ours.has(o.product_id));
     const farmNames = await fetchShopFarmNames([...new Set(products.map((p) => p.business_id))]);
-    setResult({ state: "ok", products, farmNames, orders, schedules, profile, methods, jars });
+    setResult({ state: "ok", products, farmNames, orders, schedules, profile, methods, jars, myFarms });
   }, [userId]);
 
   useEffect(() => {
@@ -358,6 +362,13 @@ export default function CustomerStore() {
   const farms = shopFarms(products, result.state === "ok" ? result.farmNames : new Map());
   const farmId = chooseShopFarm(farms, remembered, workspace?.business?.id ?? null);
   const farmName = farms.find((f) => f.id === farmId)?.name ?? null;
+  // The farm's own people get a way back to Grazerbook in the header;
+  // customers never see it. On the farm's own site that's grazerbook.com;
+  // inside Grazerbook it's the home page.
+  const worksHere = result.state === "ok" && farmId !== null && result.myFarms.has(farmId);
+  const backToGrazerbook = worksHere
+    ? { href: storeBuildFarm === null ? "#/" : GRAZERBOOK_URL, label: "Grazerbook →" }
+    : undefined;
   const onThisFarm = (productId: number) =>
     products.find((p) => p.id === productId)?.business_id === farmId;
   // What the Store and Pickup tabs show: this farm only.
@@ -477,6 +488,7 @@ export default function CustomerStore() {
   return (
     <CustomerShell
       farmName={farmName}
+      headerLink={backToGrazerbook}
       activeTab={tab}
       onTabChange={setTab}
       counts={{ Pickup: open.length + activeSchedules.length }}

@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { readAuthLanding } from "./auth-landing";
 
 /**
  * The `anon` key is meant to be public — it's what every Supabase JS client
@@ -9,6 +10,16 @@ import { createClient } from "@supabase/supabase-js";
 const SUPABASE_URL = "https://qpthtykkqxpujudyieyr.supabase.co";
 const SUPABASE_ANON_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFwdGh0eWtrcXhwdWp1ZHlpZXlyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODExMDgzODEsImV4cCI6MjA5NjY4NDM4MX0.VXgzPAvIYUCae8KT4t9Xbt60SdsdC_QHwBN9RwlQQ1A";
+
+/**
+ * How this page was opened, read before the client below takes the
+ * fragment and clears it — see lib/auth-landing.ts. A failed link's error is
+ * taken off the address too, so a refresh doesn't keep reporting it.
+ */
+export const authLanding = readAuthLanding(typeof window === "undefined" ? "" : window.location.hash);
+if (authLanding?.kind === "link-error" && typeof window !== "undefined") {
+  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+}
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 

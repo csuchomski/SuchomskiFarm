@@ -1,6 +1,7 @@
 import { HashRouter, Route, Routes } from "react-router-dom";
 import CustomerStore from "./routes/CustomerStore";
 import { AuthProvider } from "./lib/auth";
+import { RecoveryGate } from "./components/auth/NewPassword";
 
 /**
  * The farm store on its own, for its own domain.
@@ -18,11 +19,14 @@ import { AuthProvider } from "./lib/auth";
 export default function StoreApp() {
   return (
     <AuthProvider>
-      <HashRouter>
-        <Routes>
-          <Route path="*" element={<CustomerStore />} />
-        </Routes>
-      </HashRouter>
+      {/* A password-reset link opens on choosing the new password. */}
+      <RecoveryGate>
+        <HashRouter>
+          <Routes>
+            <Route path="*" element={<CustomerStore />} />
+          </Routes>
+        </HashRouter>
+      </RecoveryGate>
     </AuthProvider>
   );
 }

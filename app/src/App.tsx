@@ -40,6 +40,7 @@ import { AuthProvider } from "./lib/auth";
 import { WorkspaceProvider } from "./lib/workspace";
 import { RequireAuth } from "./components/auth/RequireAuth";
 import { RequireModule } from "./components/auth/RequireModule";
+import { RecoveryGate } from "./components/auth/NewPassword";
 
 // Hash routing rather than browser routing: this deploys to GitHub Pages
 // (a static file host with no server-side rewrite config), so a clean
@@ -50,6 +51,9 @@ import { RequireModule } from "./components/auth/RequireModule";
 export default function App() {
   return (
     <AuthProvider>
+      {/* A password-reset link opens on choosing the new password, whatever
+          page it came back to. */}
+      <RecoveryGate>
       <WorkspaceProvider>
         <HashRouter>
           <Routes>
@@ -106,6 +110,7 @@ export default function App() {
           </Routes>
         </HashRouter>
       </WorkspaceProvider>
+      </RecoveryGate>
     </AuthProvider>
   );
 }

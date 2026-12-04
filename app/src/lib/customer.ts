@@ -267,7 +267,14 @@ export async function signUpCustomer(input: {
   lastName: string;
   phone: string;
 }) {
-  const { data, error } = await supabase.auth.signUp({ email: input.email, password: input.password });
+  const { data, error } = await supabase.auth.signUp({
+    email: input.email,
+    password: input.password,
+    // Back to the address they signed up on — the farm store's own domain,
+    // or grazerbook.com. Supabase only follows it for an address listed in
+    // its auth settings, and falls back to the project's site URL otherwise.
+    options: { emailRedirectTo: window.location.origin },
+  });
   if (error) throw new Error(error.message);
 
   // No session when email confirmation is on, so nothing can be written as

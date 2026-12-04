@@ -1,0 +1,61 @@
+# The farm store's own site — the workflow for csuchomski/suchomski-farm-store.
+#
+# That repository holds no code, only this file (as .github/workflows/deploy.yml).
+# It builds the store from csuchomski/SuchomskiFarm and publishes it to its
+# own GitHub Pages site, whose custom domain is the farm store's. Pages gives
+# a site one custom domain and grazerbook.com has SuchomskiFarm's, so the
+# store needs a site of its own. See docs/store-site.md.
+name: Deploy the farm store
+
+on:
+  # Sent by SuchomskiFarm's deploy after every grazerbook.com deploy, so the
+  # store goes out with the same code. Needs the STORE_DEPLOY_TOKEN secret
+  # there; without it, the schedule below keeps the store within a day.
+  repository_dispatch:
+    types: [store-deploy]
+  # A safety net. GitHub turns off a scheduled run after 60 days with no
+  # commits to this repository; the dispatch above still works then.
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: csuchomski/SuchomskiFarm
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - working-directory: app
+        run: npm ci
+      - working-directory: app
+        run: npm run build:store
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/dist-store
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

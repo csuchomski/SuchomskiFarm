@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CustomerShell } from "../shell/CustomerShell";
-import { signInWithPassword } from "../../lib/auth";
+import { sendPasswordReset, signInWithPassword, useAuth } from "../../lib/auth";
 import { signUpCustomer } from "../../lib/customer";
 import "./sign-in.css";
 
@@ -10,14 +10,29 @@ import "./sign-in.css";
  * the customer shell rather than the ops one.
  */
 export function CustomerAuth() {
-  const [mode, setMode] = useState<"in" | "up">("in");
+  // A reset link that didn't work lands here: open on asking for a new one,
+  // and say why.
+  const { linkProblem } = useAuth();
+  const [mode, setMode] = useState<"in" | "up" | "reset">(linkProblem ? "reset" : "in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    linkProblem
+      ? linkProblem.expired
+        ? "That link has expired or was already used. Send yourself a new one."
+        : `That link didn't work: ${linkProblem.message}`
+      : null,
+  );
   const [notice, setNotice] = useState<string | null>(null);
+
+  const goTo = (next: "in" | "up" | "reset") => {
+    setMode(next);
+    setError(null);
+    setNotice(null);
+  };
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -28,6 +43,15 @@ export function CustomerAuth() {
     try {
       if (mode === "in") {
         await signInWithPassword(email, password);
+      } else if (mode === "reset") {
+        await sendPasswordReset(email);
+        // The same words whether or not there's an account: the form says
+        // nothing about who shops here.
+        setMode("in");
+        setNotice(
+          `If there's an account for ${email.trim()}, a link to choose a new password is on its way. ` +
+            "It can take a few minutes — check your spam folder too.",
+        );
       } else {
         const { needsConfirmation } = await signUpCustomer({ email, password, firstName, lastName, phone });
         if (needsConfirmation) {
@@ -46,12 +70,14 @@ export function CustomerAuth() {
     <CustomerShell activeTab="Account">
       <div style={{ padding: "24px 16px" }}>
         <div className="serif" style={{ fontSize: 34, marginBottom: 4 }}>
-          {mode === "in" ? "Welcome back" : "Set up an account"}
+          {mode === "in" ? "Welcome back" : mode === "up" ? "Set up an account" : "Reset your password"}
         </div>
         <p style={{ fontSize: 15, color: "var(--ink-muted)", marginBottom: 24 }} className="text-wrap-pretty">
           {mode === "in"
             ? "Sign in to reserve what you want and see your pickups."
-            : "So we know who's collecting, and can let you know when something's ready."}
+            : mode === "up"
+              ? "So we know who's collecting, and can let you know when something's ready."
+              : "Enter the email you signed up with and we'll send you a link to choose a new password."}
         </p>
 
         <form onSubmit={submit}>
@@ -63,14 +89,21 @@ export function CustomerAuth() {
             </>
           )}
           <Field label="Email" value={email} onChange={setEmail} type="email" required autoComplete="email" />
-          <Field
-            label="Password"
-            value={password}
-            onChange={setPassword}
-            type="password"
-            required
-            autoComplete={mode === "in" ? "current-password" : "new-password"}
-          />
+          {mode !== "reset" && (
+            <Field
+              label="Password"
+              value={password}
+              onChange={setPassword}
+              type="password"
+              required
+              autoComplete={mode === "in" ? "current-password" : "new-password"}
+            />
+          )}
+          {mode === "in" && (
+            <button type="button" className="customer-auth__forgot" onClick={() => goTo("reset")}>
+              Forgot your password?
+            </button>
+          )}
 
           {error && (
             <p style={{ color: "var(--red)", fontSize: 13, marginTop: 12 }} role="alert">
@@ -84,17 +117,13 @@ export function CustomerAuth() {
           )}
 
           <button className="shop-reserve-btn" type="submit" disabled={busy} style={{ width: "100%", marginTop: 24 }}>
-            {busy ? "One moment…" : mode === "in" ? "Sign in" : "Create account"}
+            {busy ? "One moment…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : "Send reset link"}
           </button>
         </form>
 
         <button
           type="button"
-          onClick={() => {
-            setMode((m) => (m === "in" ? "up" : "in"));
-            setError(null);
-            setNotice(null);
-          }}
+          onClick={() => goTo(mode === "in" ? "up" : "in")}
           style={{
             background: "none",
             border: "none",
@@ -104,7 +133,11 @@ export function CustomerAuth() {
             padding: 0,
           }}
         >
-          {mode === "in" ? "First time here? Set up an account →" : "Already have an account? Sign in →"}
+          {mode === "in"
+            ? "First time here? Set up an account →"
+            : mode === "up"
+              ? "Already have an account? Sign in →"
+              : "← Back to sign in"}
         </button>
       </div>
     </CustomerShell>

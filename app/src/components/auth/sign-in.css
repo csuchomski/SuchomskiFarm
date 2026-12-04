@@ -70,3 +70,18 @@
 }
 
 .sign-in-switch:hover { color: var(--ink); }
+
+/* "Forgot your password?" — under the password box, quiet, and a thumb's
+   width tall. */
+.customer-auth__forgot {
+  display: block;
+  margin: -4px 0 0 auto;
+  min-height: 32px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--herd-green);
+  cursor: pointer;
+}

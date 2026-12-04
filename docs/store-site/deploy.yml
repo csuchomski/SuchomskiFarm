@@ -2,7 +2,7 @@
 #
 # That repository holds no code, only this file (as .github/workflows/deploy.yml).
 # It builds the store from csuchomski/SuchomskiFarm and publishes it to its
-# own GitHub Pages site, whose custom domain is the farm store's. Pages gives
+# own GitHub Pages site, at suchomskifarm.com/store/. Pages gives
 # a site one custom domain and grazerbook.com has SuchomskiFarm's, so the
 # store needs a site of its own. See docs/store-site.md.
 name: Deploy the farm store

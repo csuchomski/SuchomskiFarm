@@ -1,8 +1,8 @@
 # The farm store on its own domain
 
 The farm store is part of the Grazerbook app (`grazerbook.com/#/shop`). It is
-also published as a site of its own, on the farm's domain, so customers never
-see Grazerbook.
+also published on the farm's own domain, at **suchomskifarm.com/store**, so
+customers never see Grazerbook.
 
 ## How it works
 
@@ -12,6 +12,11 @@ see Grazerbook.
   `src/StoreApp.tsx` — every address is the store, and none of the farm's
   pages are in the bundle. The browser tab reads "Suchomski Family Farm · Farm
   store".
+- **Laid out for the farm's domain.** The store is built into
+  `dist-store/store/` with its assets under `/store/`. Beside it,
+  `dist-store/index.html` and `dist-store/404.html` send anyone at the bare
+  domain, or at an address that doesn't exist, on to `/store/` — until the
+  farm has a homepage of its own to put there.
 - **Two GitHub Pages sites.** Pages gives a site one custom domain, and
   grazerbook.com has this repository's. The store's site is published from
   `csuchomski/suchomski-farm-store`, which holds only a workflow
@@ -28,14 +33,15 @@ see Grazerbook.
 
 ## Setting it up
 
-1. **Create the repository** `csuchomski/suchomski-farm-store` on GitHub —
-   **public** (Pages on a private repository needs a paid plan), empty.
-2. **Add the workflow**: `docs/store-site/deploy.yml` from here, as
+1. **The repository** `csuchomski/suchomski-farm-store` (private is fine on a
+   plan with Pages for private repositories; otherwise public).
+2. **The workflow**: `docs/store-site/deploy.yml` from here, as
    `.github/workflows/deploy.yml` there.
-3. **Turn on Pages there**: Settings → Pages → Source: **GitHub Actions**.
-   Then Custom domain: the farm's domain, and tick **Enforce HTTPS** once it
-   is offered (it can take a while after the DNS change).
-4. **DNS**, at the company the domain is registered with:
+3. **Pages there**: Settings → Pages → Source: **GitHub Actions**. Custom
+   domain: `suchomskifarm.com`. Tick **Enforce HTTPS** once it is offered (it
+   can take a while after the DNS change).
+4. **DNS for suchomskifarm.com**, at the company the domain is registered
+   with:
 
    | Type  | Name | Value |
    |-------|------|-------|
@@ -51,10 +57,9 @@ see Grazerbook.
 
    Remove any other A, AAAA or forwarding records on `@` and `www` first.
 5. **Supabase**: Authentication → URL Configuration → Redirect URLs: add
-   `https://<the farm's domain>`. Sign-up confirmation emails then bring a
-   customer back to the store's address (the shop sends `emailRedirectTo` as
-   the address they signed up on); without it they land on the project's site
-   URL.
+   `https://suchomskifarm.com/store/`. Sign-up confirmation emails then bring
+   a customer back to the store (the shop sends `emailRedirectTo` as the page
+   they signed up on); without it they land on the project's site URL.
 6. **Automatic rebuilds** (optional, recommended): create a fine-grained
    personal access token — repository access: only
    `suchomski-farm-store`; permission: Contents, read and write — and add it

@@ -270,10 +270,11 @@ export async function signUpCustomer(input: {
   const { data, error } = await supabase.auth.signUp({
     email: input.email,
     password: input.password,
-    // Back to the address they signed up on — the farm store's own domain,
-    // or grazerbook.com. Supabase only follows it for an address listed in
+    // Back to the page they signed up on — suchomskifarm.com/store/, or
+    // grazerbook.com — without the #/route, which Supabase's own fragment
+    // would collide with. Supabase only follows it for an address listed in
     // its auth settings, and falls back to the project's site URL otherwise.
-    options: { emailRedirectTo: window.location.origin },
+    options: { emailRedirectTo: window.location.origin + window.location.pathname },
   });
   if (error) throw new Error(error.message);
 

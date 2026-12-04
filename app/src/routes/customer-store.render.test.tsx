@@ -197,6 +197,16 @@ const setOwnJars = vi.fn(async (_id: number, _own: boolean) => dueToday);
  *  customer's own jars. */
 let mySchedules = [dueToday, notDueYet];
 
+/** The farm this build of the store is for — set on a farm's own site
+ *  (suchomskifarm.com/store), null on grazerbook.com. */
+let pinnedFarm: number | null = null;
+vi.mock("../lib/store-sites", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/store-sites")>()),
+  get storeBuildFarm() {
+    return pinnedFarm;
+  },
+}));
+
 vi.mock("../lib/jars", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/jars")>()),
   fetchMyJars: vi.fn(async () => myJars),
@@ -252,6 +262,7 @@ afterEach(() => {
   fetchScheduleCapacity.mockClear();
   myJars = new Map();
   mySchedules = [dueToday, notDueYet];
+  pinnedFarm = null;
   setOwnJars.mockClear();
 });
 
@@ -796,5 +807,56 @@ describe("Bringing your own jars", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "I've picked this up" })[0]);
     expect(screen.getByText("In your own jars — none of ours go home with you.")).toBeTruthy();
     expect(screen.queryByText(/Goes home in/)).toBeNull();
+  });
+});
+
+describe("On the farm's own site", () => {
+  const beef = { id: 41, name: "Ground beef", unit: "pound", price: 8, business_id: 31, available: 12, type_code: "meat", jars_per_unit: null };
+  const honey = { id: 51, name: "Honey", unit: "jar", price: 12, business_id: 13, available: 6, type_code: "honey", jars_per_unit: null };
+  const beefOrder = {
+    id: 90, product_id: 41, quantity: 3, status: "completed", reserved_date: "2026-06-05T00:00:00Z",
+    picked_up_date: "2026-06-06T17:00:00Z", cancelled_date: null, unit_price: 8, total_cost: 24, amount_paid: 24,
+    payment_method: "Cash",
+  };
+  const beefWeekly = { ...scheduleBase, id: 9, product_id: 41, quantity: 2, day: "Monday", business_id: 31 };
+
+  afterEach(() => {
+    const i = orders.indexOf(beefOrder as (typeof orders)[number]);
+    if (i >= 0) orders.splice(i, 1);
+  });
+
+  it("shows that farm's shelves only, with no choice of farm, whatever else has a store", async () => {
+    pinnedFarm = 5;
+    otherFarms = [beef, honey];
+    topBarFarm = 31;
+    await mount();
+    expect(screen.queryByLabelText("Farm")).toBeNull();
+    expect(document.querySelector(".customer-shell__farm")?.textContent).toBe("Suchomski Family Farm.");
+    expect(screen.getAllByText("Milk").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Ground beef")).toBeNull();
+    expect(screen.queryByText("Honey")).toBeNull();
+  });
+
+  it("leaves another farm's orders and weekly pickups out of the customer's own pages", async () => {
+    pinnedFarm = 5;
+    otherFarms = [beef];
+    orders.push(beefOrder as (typeof orders)[number]);
+    mySchedules = [dueToday, notDueYet, beefWeekly];
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: /Pickup/ }));
+    expect(screen.queryByText(/ground beef/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Account/ }));
+    expect(screen.queryByText(/ground beef/i)).toBeNull();
+    // Four collected at this farm; the beef isn't counted.
+    expect(screen.getByText(/4 orders · \$42\.00/)).toBeTruthy();
+  });
+
+  it("is every farm a customer can buy from on grazerbook.com", async () => {
+    otherFarms = [beef];
+    orders.push(beefOrder as (typeof orders)[number]);
+    await mount();
+    expect(screen.getByLabelText("Farm")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Account/ }));
+    expect(screen.getByText(/5 orders · \$66\.00/)).toBeTruthy();
   });
 });

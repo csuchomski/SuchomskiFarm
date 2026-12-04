@@ -13,6 +13,7 @@ import {
 import { addCustomer, hasLogin, isArchived, validateCustomer } from "../lib/customers";
 import { fetchJarBalances, jarWords } from "../lib/jars";
 import { useWorkspace } from "../lib/workspace";
+import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
 import "./store-customer.css";
 
@@ -222,7 +223,7 @@ export default function StoreCustomers() {
 
           {customers.length === 0 && !adding ? (
             <Callout>
-              No customer accounts yet. Someone signing up through the <Link to="/shop">shop</Link> appears here.
+              No customer accounts yet. Someone signing up through the <ShopLink>shop</ShopLink> appears here.
             </Callout>
           ) : (
             <>

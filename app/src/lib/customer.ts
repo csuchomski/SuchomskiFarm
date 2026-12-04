@@ -206,6 +206,19 @@ export function chooseShopFarm(
   return farms[0]?.id ?? null;
 }
 
+/**
+ * The farms this person works on — owner or helper — by business id. In the
+ * store that's what tells the farm's own people from its customers: a
+ * customer is a member of no farm. Read from their own membership rows,
+ * which RLS lets anyone signed in see. Empty, rather than an error, if it
+ * can't be read: the only thing it decides is a link back to Grazerbook.
+ */
+export async function fetchMyFarmIds(userId: string): Promise<Set<number>> {
+  const { data, error } = await supabase.from("business_members").select("business_id").eq("user_id", userId);
+  if (error) return new Set();
+  return new Set(((data ?? []) as { business_id: number }[]).map((r) => Number(r.business_id)));
+}
+
 export async function fetchMyOrders(userId: string): Promise<CustomerOrder[]> {
   const { data, error } = await supabase
     .from("orders")

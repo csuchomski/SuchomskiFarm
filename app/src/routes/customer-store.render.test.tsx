@@ -138,6 +138,9 @@ const orders = [
   },
 ];
 
+/** The farms the signed-in person works on. None: a customer. */
+let myFarmIds = new Set<number>();
+
 /** Other farms' products, for the tests that need more than one farm. */
 let otherFarms: typeof products = [];
 const FARM_NAMES: [number, string][] = [
@@ -151,6 +154,7 @@ vi.mock("../lib/customer", async (importOriginal) => ({
   fetchShop: vi.fn(async () => [...products, ...otherFarms]),
   fetchShopFarmNames: vi.fn(async (ids: number[]) => new Map(FARM_NAMES.filter(([id]) => ids.includes(id)))),
   fetchMyOrders: vi.fn(async () => orders),
+  fetchMyFarmIds: vi.fn(async () => myFarmIds),
   fetchProfile: vi.fn(async () => ({
     id: "u1",
     first_name: "Meghan",
@@ -263,6 +267,7 @@ afterEach(() => {
   myJars = new Map();
   mySchedules = [dueToday, notDueYet];
   pinnedFarm = null;
+  myFarmIds = new Set();
   setOwnJars.mockClear();
 });
 
@@ -858,5 +863,48 @@ describe("On the farm's own site", () => {
     expect(screen.getByLabelText("Farm")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Account/ }));
     expect(screen.getByText(/5 orders · \$66\.00/)).toBeTruthy();
+  });
+});
+
+describe("The way back to Grazerbook", () => {
+  const beef = { id: 41, name: "Ground beef", unit: "pound", price: 8, business_id: 31, available: 12, type_code: "meat", jars_per_unit: null };
+  const back = () => screen.queryByRole("link", { name: "Grazerbook →" });
+  const header = () => document.querySelector<HTMLElement>(".customer-shell__header")!;
+
+  it("isn't there for a customer", async () => {
+    await mount();
+    expect(back()).toBeNull();
+    expect(header().textContent).toContain("Farm store");
+  });
+
+  it("is in the header for the farm's own people, in place of 'Farm store'", async () => {
+    myFarmIds = new Set([5]);
+    await mount();
+    expect(back()).toBeTruthy();
+    expect(header().contains(back())).toBe(true);
+    expect(header().textContent).not.toContain("Farm store");
+  });
+
+  it("goes to grazerbook.com from the farm's own site", async () => {
+    myFarmIds = new Set([5]);
+    pinnedFarm = 5;
+    await mount();
+    expect(back()!.getAttribute("href")).toBe("https://grazerbook.com/");
+  });
+
+  it("goes to Grazerbook's home page from the store inside Grazerbook", async () => {
+    myFarmIds = new Set([5]);
+    await mount();
+    expect(back()!.getAttribute("href")).toBe("#/");
+  });
+
+  it("follows the farm being shopped: someone else's farm, they're a customer there", async () => {
+    otherFarms = [beef];
+    myFarmIds = new Set([31]);
+    topBarFarm = 5;
+    await mount();
+    expect(back()).toBeNull();
+    fireEvent.change(screen.getByLabelText("Farm"), { target: { value: "31" } });
+    expect(back()).toBeTruthy();
   });
 });

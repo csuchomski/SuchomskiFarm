@@ -25,6 +25,7 @@ vi.mock("./lib/customer", async (importOriginal) => ({
   fetchShop: vi.fn(async () => []),
   fetchShopFarmNames: vi.fn(async () => new Map()),
   fetchMyOrders: vi.fn(async () => []),
+  fetchMyFarmIds: vi.fn(async () => new Set<number>()),
   fetchProfile: vi.fn(async () => null),
 }));
 vi.mock("./lib/schedules", async (importOriginal) => ({

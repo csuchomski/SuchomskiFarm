@@ -13,6 +13,9 @@ export const STORE_SITES: Readonly<Record<number, string>> = {
   5: "https://suchomskifarm.com/store/", // Suchomski Family Farm
 };
 
+/** Where the farm's people work: Grazerbook itself. */
+export const GRAZERBOOK_URL = "https://grazerbook.com/";
+
 /** A farm's own store site, or null if its store is grazerbook.com/#/shop. */
 export const storeSiteFor = (businessId: number | null | undefined): string | null =>
   businessId == null ? null : (STORE_SITES[businessId] ?? null);

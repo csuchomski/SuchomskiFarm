@@ -55,3 +55,28 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # The farm store's own site is this app built a second time and published
+  # from csuchomski/suchomski-farm-store (docs/store-site.md). This asks that
+  # repository to rebuild, so the store goes out with the same code as
+  # grazerbook.com. It needs STORE_DEPLOY_TOKEN — a token allowed to write to
+  # that repository and nothing else. Without it this step says so and stops,
+  # and never fails the grazerbook.com deploy.
+  store:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rebuild the farm store's own site
+        env:
+          TOKEN: ${{ secrets.STORE_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::STORE_DEPLOY_TOKEN isn't set, so the farm store's site wasn't asked to rebuild. It rebuilds daily on its own."
+            exit 0
+          fi
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/csuchomski/suchomski-farm-store/dispatches \
+            -d '{"event_type":"store-deploy"}' \
+            || echo "::warning::The farm store's site didn't accept the rebuild request. It rebuilds daily on its own."

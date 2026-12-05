@@ -354,7 +354,18 @@ export async function signUpCustomer(input: {
     // grazerbook.com — without the #/route, which Supabase's own fragment
     // would collide with. Supabase only follows it for an address listed in
     // its auth settings, and falls back to the project's site URL otherwise.
-    options: { emailRedirectTo: window.location.origin + window.location.pathname },
+    options: {
+      emailRedirectTo: window.location.origin + window.location.pathname,
+      // The trigger that makes the profile (handle_new_user) copies these
+      // from the new login. With email confirmation on there's no session to
+      // write them with afterwards, so without this every new customer's
+      // name and phone were lost and the farm saw only an email address.
+      data: {
+        first_name: input.firstName.trim(),
+        last_name: input.lastName.trim(),
+        phone: input.phone.trim() || null,
+      },
+    },
   });
   if (error) throw new Error(error.message);
 

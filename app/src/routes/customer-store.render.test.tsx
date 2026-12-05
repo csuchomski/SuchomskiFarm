@@ -446,6 +446,34 @@ describe("Collecting an order", () => {
     });
   });
 
+  it("thanks them by name once the pickup is confirmed, with what they took", async () => {
+    await openPickupTab();
+    const buttons = screen.getAllByRole("button", { name: "I've picked this up" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    // Nothing to thank anyone for until it's confirmed.
+    expect(screen.queryByText(/Thank you/)).toBeNull();
+    fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Check" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm pickup" }));
+
+    const card = await screen.findByRole("status");
+    expect(card.textContent).toContain("Thank you, Meghan!");
+    expect(card.textContent).toContain("We're grateful you buy from our farm.");
+    expect(card.textContent).toContain("2 gallon of milk — $20.00 by check.");
+    expect(screen.queryByText(/^Collected /)).toBeNull();
+  });
+
+  it("doesn't thank them when the pickup didn't go through", async () => {
+    completePickup.mockRejectedValueOnce(new Error("That order was already collected."));
+    await openPickupTab();
+    const buttons = screen.getAllByRole("button", { name: "I've picked this up" });
+    fireEvent.click(buttons[buttons.length - 1]);
+    fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Cash" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm pickup" }));
+
+    expect(await screen.findByText("That order was already collected.")).toBeTruthy();
+    expect(screen.queryByText(/Thank you/)).toBeNull();
+  });
+
   it("reprices a short pickup and says where the rest goes", async () => {
     await openPickupTab();
     const buttons = screen.getAllByRole("button", { name: "I've picked this up" });
@@ -803,15 +831,23 @@ describe("Bringing your own jars", () => {
     expect(await screen.findByText(/from your next pickup this goes home in your own jars/)).toBeTruthy();
   });
 
-  it("shows which pickups are in their own jars, and counts none of the farm's for them", async () => {
+  it("shows which pickups are in their own jars, and says nothing about jars when collecting one", async () => {
     mySchedules = [{ ...dueToday, own_jars: true }, notDueYet];
     await mount();
     fireEvent.click(screen.getByRole("button", { name: /Pickup/ }));
     const boxes = screen.getAllByLabelText(/^I bring my own jars for the /) as HTMLInputElement[];
     expect(boxes.map((b) => b.checked)).toEqual([true, false]);
     fireEvent.click(screen.getAllByRole("button", { name: "I've picked this up" })[0]);
-    expect(screen.getByText("In your own jars — none of ours go home with you.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Confirm pickup" })).toBeTruthy();
+    expect(screen.queryByText(/own jars —/)).toBeNull();
     expect(screen.queryByText(/Goes home in/)).toBeNull();
+  });
+
+  it("still asks for the farm's jars back on a pickup in its jars", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: /Pickup/ }));
+    fireEvent.click(screen.getAllByRole("button", { name: "I've picked this up" })[0]);
+    expect(screen.getByText(/^Goes home in .+ of ours\. Please bring them back\.$/)).toBeTruthy();
   });
 });
 

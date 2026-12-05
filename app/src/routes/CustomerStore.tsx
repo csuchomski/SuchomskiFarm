@@ -109,7 +109,15 @@ export default function CustomerStore() {
   const [result, setResult] = useState<Fetch>({ state: "loading" });
   const [qty, setQty] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeOnly] = useState<string | null>(null);
+  // A thank-you once a pickup is confirmed — what they took and paid, said
+  // warmly rather than as a receipt. Any later message replaces it, so it
+  // never sits above something newer.
+  const [thanks, setThanks] = useState<string | null>(null);
+  const setNotice = (message: string | null) => {
+    setThanks(null);
+    setNoticeOnly(message);
+  };
   const [actionError, setActionError] = useState<string | null>(null);
   // Which product's "every week" panel is open, and what it's set to.
   const [subscribing, setSubscribing] = useState<number | null>(null);
@@ -473,8 +481,9 @@ export default function CustomerStore() {
       }
       await load();
       setCollecting(null);
-      setNotice(
-        `Collected ${quantity} ${productUnit(input.productId)} of ${productName(input.productId).toLowerCase()}${
+      setNotice(null);
+      setThanks(
+        `${quantity} ${productUnit(input.productId)} of ${productName(input.productId).toLowerCase()}${
           paid === null ? "" : ` — ${money(paid)} by ${collectMethod.toLowerCase()}`
         }.`,
       );
@@ -689,6 +698,17 @@ export default function CustomerStore() {
 
       {tab === "Pickup" && (
         <>
+      {thanks && (
+        <div className="shop-thanks" role="status">
+          <div className="serif shop-thanks__title">
+            Thank you{profile?.first_name ? `, ${profile.first_name}` : ""}!
+          </div>
+          <p className="shop-thanks__body">
+            We're grateful you buy from our farm. Enjoy it.
+          </p>
+          <div className="shop-thanks__detail mono">{thanks}</div>
+        </div>
+      )}
       {(notice || actionError) && (
         <div style={{ padding: "16px 16px 0" }}>
           {notice && <p style={{ fontSize: 13, color: "var(--herd-green)" }}>{notice}</p>}
@@ -1093,12 +1113,11 @@ function CollectForm({
         {short && ` ${Math.round((ordered - typed) * 1000) / 1000} ${unit} goes back on the shelf.`}
       </div>
 
-      {/* What this pickup does to their jar count, said before it happens. */}
-      {jarsPerUnit !== null && (ownJars || (jars !== null && jars > 0)) && (
+      {/* What this pickup does to their jar count, said before it happens.
+          Nothing for a pickup in their own jars: none of the farm's go out. */}
+      {jarsPerUnit !== null && !ownJars && jars !== null && jars > 0 && (
         <div className="shop-collect__due mono">
-          {ownJars
-            ? "In your own jars — none of ours go home with you."
-            : `Goes home in ${jarWords(jars ?? 0)} of ours. Please bring ${jars === 1 ? "it" : "them"} back.`}
+          {`Goes home in ${jarWords(jars)} of ours. Please bring ${jars === 1 ? "it" : "them"} back.`}
         </div>
       )}
 

@@ -218,6 +218,28 @@
 /* The farm's jars: how many are with this customer. Above the pickups,
    tinted, so it reads as a standing note rather than as one more thing to
    collect. One line: the count, and an (i) for the rule behind it. */
+/* After a confirmed pickup: thanks first, the record of it underneath. */
+.shop-thanks {
+  margin: 16px 16px 0;
+  padding: 16px;
+  background: var(--paper-tint);
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--herd-green);
+}
+.shop-thanks__title {
+  font-size: 24px;
+  color: var(--herd-green);
+}
+.shop-thanks__body {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.shop-thanks__detail {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
 .shop-jars {
   display: flex;
   align-items: center;

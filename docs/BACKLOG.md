@@ -1249,3 +1249,26 @@ live schema with RLS applied, and layout is measured against the built
 stylesheet. None of that is the same as using it. The account-default bug
 fixed on 2026-08-07 was found by the owner on a phone, which is the expected
 shape of what gets through.
+
+## Requested 2026-12-05
+
+### Email a customer when the farm approves their store account
+
+Asked for: "remind me to add that approved email once I setup the email."
+Waiting on the farm's email sending to work: Supabase SMTP is set up with
+Gmail, but Gmail was rejecting the login (535, BadCredentials) — it needs
+the full address as the username and a Google App Password.
+
+Today an approved customer (migration 082) only finds out by signing in
+again or pressing "Check again". Once mail sends, approving someone in
+Customers (decide_store_access → 'approved') should email them that the
+store is open to them, with a link to suchomskifarm.com/store.
+
+Worth knowing before building:
+
+- Supabase Auth's SMTP only sends its own emails (confirm, reset). An email
+  the app chooses to send needs a sender of its own — an Edge Function
+  calling the email provider's API (Resend is the easy one) with its key
+  kept as a function secret, never in the frontend.
+- Send it from the approval path only, once per approval, and not for the
+  customers carried over as approved when 082 ran.

@@ -4,7 +4,8 @@ import { CustomerAuth } from "../components/auth/CustomerAuth";
 import { Button, InfoTip, Pill } from "../components/ui";
 import { useAuth, signOut } from "../lib/auth";
 import { useOptionalWorkspace } from "../lib/workspace";
-import { AccountDetailsForm, DeleteAccount, DeletedAccount } from "./ShopAccount";
+import { AccountDetailsForm, DeleteAccount, DeletedAccount, StoreAccessGate } from "./ShopAccount";
+import { fetchMyStoreAccess, type AccessStatus, type AskResult } from "../lib/store-access";
 import {
   cancelOrder,
   chooseShopFarm,
@@ -67,6 +68,10 @@ type Fetch =
       jars: Map<number, number>;
       /** The farms this person works on. A customer works on none. */
       myFarms: Set<number>;
+      /** Where they stand with each farm they've asked to shop at (082).
+       * Null when it couldn't be read: the shop then shows, and the database
+       * still refuses an order the farm hasn't approved. */
+      access: Map<number, AccessStatus> | null;
     };
 
 /** Which thing on the Pickup tab is being handed over right now. Orders and
@@ -169,7 +174,7 @@ export default function CustomerStore() {
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const [everyProduct, everyOrder, schedules, profile, methods, jars, myFarms] = await Promise.all([
+    const [everyProduct, everyOrder, schedules, profile, methods, jars, myFarms, access] = await Promise.all([
       fetchShop(),
       fetchMyOrders(userId),
       fetchMySchedules(userId),
@@ -180,6 +185,7 @@ export default function CustomerStore() {
       // The jar count is a courtesy line; the shop still sells without it.
       fetchMyJars(userId).catch(() => new Map<number, number>()),
       fetchMyFarmIds(userId),
+      fetchMyStoreAccess(userId).catch(() => null),
     ]);
     // On a farm's own site (lib/store-sites), that farm and nothing else: its
     // shelves, and a customer's history with it. Another farm with a store on
@@ -190,7 +196,7 @@ export default function CustomerStore() {
     const ours = new Set(products.map((p) => p.id));
     const orders = storeBuildFarm === null ? everyOrder : everyOrder.filter((o) => ours.has(o.product_id));
     const farmNames = await fetchShopFarmNames([...new Set(products.map((p) => p.business_id))]);
-    setResult({ state: "ok", products, farmNames, orders, schedules, profile, methods, jars, myFarms });
+    setResult({ state: "ok", products, farmNames, orders, schedules, profile, methods, jars, myFarms, access });
   }, [userId]);
 
   useEffect(() => {
@@ -504,6 +510,51 @@ export default function CustomerStore() {
     return (
       <CustomerShell farmName={farmName}>
         <DeletedAccount deletedAt={profile.deleted_at} onRestored={load} onSignOut={() => void signOut()} />
+      </CustomerShell>
+    );
+  }
+
+  // A new account waits for the farm to approve it (082). The farm's own
+  // people never do.
+  const accessHere: AccessStatus | undefined =
+    result.state !== "ok" || farmId === null || worksHere || result.access === null
+      ? "approved"
+      : result.access.get(farmId);
+  if (result.state === "ok" && farmId !== null && accessHere !== "approved" && userId) {
+    const noteAsked = (asked: AskResult) =>
+      setResult((r) =>
+        r.state === "ok"
+          ? { ...r, access: new Map(r.access ?? []).set(farmId, asked === "member" ? "approved" : asked) }
+          : r,
+      );
+    return (
+      <CustomerShell farmName={farmName}>
+        <StoreAccessGate
+          farmId={farmId}
+          farmName={farmName}
+          status={accessHere}
+          userId={userId}
+          email={session.user.email ?? null}
+          profile={profile}
+          farmPicker={
+            farms.length > 1 ? (
+              <label className="shop-farm" style={{ marginBottom: 16 }}>
+                <span className="eyebrow">Shopping at</span>
+                <select value={farmId} onChange={(e) => pickFarm(Number(e.target.value))} aria-label="Farm">
+                  {farms.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : undefined
+          }
+          onAsked={noteAsked}
+          onCheckAgain={load}
+          onProfileSaved={load}
+          onSignOut={() => void signOut()}
+        />
       </CustomerShell>
     );
   }

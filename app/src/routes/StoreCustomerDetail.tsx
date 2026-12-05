@@ -25,6 +25,8 @@ import {
   type JarLine,
 } from "../lib/jars";
 import { useWorkspace } from "../lib/workspace";
+import { decideStoreAccess, fetchStoreAccess, type AccessRow } from "../lib/store-access";
+import { agoInWords } from "../lib/store-alerts";
 import "./store-orders.css";
 import "./store-customer.css";
 
@@ -63,6 +65,8 @@ type Load =
       /** How many of the farm's jars they have, and the lines behind it. */
       jarsHeld: number;
       jarLines: JarLine[];
+      /** Whether they may shop at the store, if they've asked (082). */
+      access: AccessRow | null;
     };
 
 export default function StoreCustomerDetail() {
@@ -88,15 +92,16 @@ export default function StoreCustomerDetail() {
 
   const refresh = useCallback(async () => {
     if (businessId === null) {
-      setLoad({ state: "ok", customer: null, orders: [], products: [], jarsHeld: 0, jarLines: [] });
+      setLoad({ state: "ok", customer: null, orders: [], products: [], jarsHeld: 0, jarLines: [], access: null });
       return;
     }
-    const [customers, orders, store, balances, jarLines] = await Promise.all([
+    const [customers, orders, store, balances, jarLines, access] = await Promise.all([
       fetchCustomers(businessId),
       fetchOrders(businessId),
       fetchStoreData({ businessId, farmId }),
       fetchJarBalances(businessId),
       fetchJarLines(businessId, id),
+      fetchStoreAccess(businessId),
     ]);
     setLoad({
       state: "ok",
@@ -105,6 +110,7 @@ export default function StoreCustomerDetail() {
       products: store.products,
       jarsHeld: balances.get(id) ?? 0,
       jarLines,
+      access: access.get(id) ?? null,
     });
   }, [businessId, farmId, id]);
 
@@ -160,6 +166,22 @@ export default function StoreCustomerDetail() {
     }
     if (line.kind === "return") return "Returned";
     return "Count set";
+  };
+
+  const access = load.state === "ok" ? load.access : null;
+  const handleAccess = async (status: "approved" | "declined") => {
+    if (!customer || businessId === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await decideStoreAccess(businessId, customer.id, status);
+      await refresh();
+      setNote(status === "approved" ? "Approved. They can shop at the store now." : "Declined. They can't order.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleJars = async (change: () => Promise<number>, said: (left: number) => string) => {
@@ -279,6 +301,36 @@ export default function StoreCustomerDetail() {
         <>
           {error && <p style={{ fontSize: 13, color: "var(--red)", padding: "12px 0" }}>{error}</p>}
           <SaveToast note={note} onDone={() => setNote(null)} />
+
+          {access?.status === "pending" && (
+            <div style={{ margin: "12px 0" }}>
+              <Callout>
+                <strong style={{ fontWeight: 500 }}>Waiting for your approval.</strong> They signed up for the store{" "}
+                {agoInWords(access.requestedAt)} and can't order until you let them in.
+                <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                  <Button variant="filled" size="sm" disabled={busy} onClick={() => void handleAccess("approved")}>
+                    Approve
+                  </Button>
+                  <Button size="sm" disabled={busy} onClick={() => void handleAccess("declined")}>
+                    Decline
+                  </Button>
+                </div>
+              </Callout>
+            </div>
+          )}
+
+          {access?.status === "declined" && (
+            <div style={{ margin: "12px 0" }}>
+              <Callout>
+                <strong style={{ fontWeight: 500 }}>Declined.</strong> They can't order from the store.
+                <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                  <Button size="sm" disabled={busy} onClick={() => void handleAccess("approved")}>
+                    Approve them after all
+                  </Button>
+                </div>
+              </Callout>
+            </div>
+          )}
 
           {isDeleted(customer) && (
             <div style={{ margin: "12px 0" }}>

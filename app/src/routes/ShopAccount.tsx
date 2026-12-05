@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/ui";
 import {
   deleteMyAccount,
@@ -8,6 +8,7 @@ import {
   type CustomerProfile,
   type MyDetails,
 } from "../lib/customer";
+import { requestStoreAccess, type AccessStatus, type AskResult } from "../lib/store-access";
 
 /**
  * The customer's side of their account, on the shop's Account tab: changing
@@ -196,6 +197,116 @@ export function DeletedAccount({
           Sign out
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * In place of the shop until the farm lets them in (082). The first visit
+ * asks — the customer does nothing but sign in — and from then on it says
+ * where they stand. A login without a profile row tells the farm its name
+ * first, since the farm can't approve someone it can't see.
+ */
+export function StoreAccessGate({
+  farmId,
+  farmName,
+  status,
+  userId,
+  email,
+  profile,
+  farmPicker,
+  onAsked,
+  onCheckAgain,
+  onProfileSaved,
+  onSignOut,
+}: {
+  farmId: number;
+  farmName: string | null;
+  /** Undefined until they've asked this farm. */
+  status: AccessStatus | undefined;
+  userId: string;
+  email: string | null;
+  profile: CustomerProfile | null;
+  /** The choice of farm, where there is one to make. */
+  farmPicker?: ReactNode;
+  onAsked: (result: AskResult) => void;
+  onCheckAgain: () => Promise<void> | void;
+  onProfileSaved: () => Promise<void> | void;
+  onSignOut: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  // One ask per farm per visit. Asking twice is harmless, but a render loop
+  // shouldn't be able to make it ask forever.
+  const asked = useRef(new Set<number>());
+  // The page's latest handler, so a re-render mid-ask can't drop the answer.
+  const latestOnAsked = useRef(onAsked);
+  useEffect(() => {
+    latestOnAsked.current = onAsked;
+  });
+
+  useEffect(() => {
+    if (status !== undefined || !profile || asked.current.has(farmId)) return;
+    asked.current.add(farmId);
+    requestStoreAccess(farmId)
+      .then((result) => latestOnAsked.current(result))
+      .catch((err) => setError(errorText(err)));
+  }, [farmId, status, profile]);
+
+  const farm = farmName ?? "The farm";
+
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      await onCheckAgain();
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <div className="shop-account shop-account--deleted" role="region" aria-label="Your account">
+      {farmPicker}
+      {!profile ? (
+        <>
+          <div className="serif shop-hero__title">Tell us who you are</div>
+          <p className="shop-account__danger-body">
+            {farm} approves every new account before it can order. Add your name so they know who's asking.
+          </p>
+          <AccountDetailsForm userId={userId} email={email} profile={null} onSaved={onProfileSaved} onCancel={onSignOut} />
+        </>
+      ) : status === "declined" ? (
+        <>
+          <div className="serif shop-hero__title">Not approved</div>
+          <p className="shop-account__danger-body">
+            {farm} hasn't approved this account for its store. If you think that's a mistake, get in touch with them.
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="serif shop-hero__title">Thanks for signing up!</div>
+          <p className="shop-account__danger-body">
+            {farm} approves every new account before it can order. Once they've approved yours, the store opens
+            here.
+          </p>
+          {status === "pending" && <p className="shop-account__danger-body">Check back soon.</p>}
+        </>
+      )}
+      {error && <p className="shop-account__error">{error}</p>}
+      {profile && (
+        <div className="shop-subscribe__row">
+          {status !== "declined" ? (
+            <button type="button" className="shop-reserve-btn" onClick={() => void checkAgain()} disabled={checking}>
+              {checking ? "Checking…" : "Check again"}
+            </button>
+          ) : (
+            <span />
+          )}
+          <Button type="button" onClick={onSignOut}>
+            Sign out
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

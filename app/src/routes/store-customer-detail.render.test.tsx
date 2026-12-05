@@ -96,7 +96,7 @@ vi.mock("../lib/jars", async (importOriginal) => ({
 type Patch = Parameters<typeof import("../lib/customers").updateCustomer>[1];
 const updateCustomer = vi.fn(async (_id: string, _patch: Patch) => customers[0]);
 const setArchived = vi.fn(async (_id: string, _archived: boolean) => undefined);
-const deleteCustomer = vi.fn(async (_id: string, _businessId: number) => undefined);
+const deleteCustomer = vi.fn(async (_id: string, _businessId: number) => "login" as const);
 
 vi.mock("../lib/customers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/customers")>()),
@@ -202,6 +202,8 @@ describe("Customer detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     // One press arms it; it doesn't delete.
     expect(deleteCustomer).not.toHaveBeenCalled();
+    // And it says the sign-in goes too, so the address can sign up again.
+    expect(screen.getByText(/Deleting removes them and their sign-in, so\s+the address can sign up fresh/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
     await waitFor(() => expect(deleteCustomer).toHaveBeenCalledWith("cust-2", 5));

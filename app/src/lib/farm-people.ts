@@ -1,4 +1,5 @@
 import { supabase, herdSchema } from "./supabase";
+import { functionErrorText } from "./function-errors";
 
 /**
  * The farm's name, and who can sign in to it.
@@ -175,23 +176,7 @@ export async function addPerson(input: {
       lastName: input.lastName.trim(),
     },
   });
-  if (error) throw new Error(await reasonFrom(error));
+  if (error) throw new Error(await functionErrorText(error));
   const out = (data ?? {}) as Partial<Added>;
   return { created: out.created === true, password: out.password ?? null };
-}
-
-/** The function answers a refusal with `{ error }` and a 4xx; supabase-js
- *  hands that back as a generic "non-2xx status" unless the body is read. */
-async function reasonFrom(error: unknown): Promise<string> {
-  const context = (error as { context?: unknown }).context;
-  if (context instanceof Response) {
-    try {
-      const body = (await context.clone().json()) as { error?: unknown; message?: unknown };
-      if (typeof body.error === "string") return body.error;
-      if (typeof body.message === "string") return body.message;
-    } catch {
-      /* not JSON — fall through */
-    }
-  }
-  return error instanceof Error ? error.message : String(error);
 }

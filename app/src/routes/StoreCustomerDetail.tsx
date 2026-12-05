@@ -587,8 +587,8 @@ export default function StoreCustomerDetail() {
             ) : (
               <>
                 <p style={{ fontSize: 13, color: "var(--ink-muted)", marginBottom: 12 }}>
-                  They've never ordered, so there's nothing to keep. Deleting removes the profile — their sign-in
-                  still exists, and signing in again would create a fresh one.
+                  They've never ordered, so there's nothing to keep. Deleting removes them and their sign-in, so
+                  the address can sign up fresh.
                 </p>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <Button size="sm" disabled={busy} onClick={() => void handleArchive(!isArchived(customer))}>

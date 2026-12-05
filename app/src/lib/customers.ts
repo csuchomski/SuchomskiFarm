@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { functionErrorText } from "./function-errors";
 import type { Customer } from "./orders";
 
 /**
@@ -86,15 +87,31 @@ export async function setArchived(id: string, archived: boolean): Promise<void> 
 }
 
 /**
- * Delete the profile outright. Only possible for someone who has never
- * ordered; the function refuses otherwise and says to archive instead.
- *
- * Their login survives this — profiles.id references auth.users, not the
- * other way round, and removing an account needs the service_role key.
+ * What Delete took away:
+ * - "login": the profile and their sign-in, so the address can sign up fresh
+ * - "profile": the profile; added at the farm, they never had a sign-in
+ * - "from-farm": only this farm's link — another farm knows them, or they
+ *   belong to a farm, so their profile and sign-in stay
  */
-export async function deleteCustomer(id: string, businessId: number): Promise<void> {
-  const { error } = await supabase.rpc("delete_customer", { p_id: id, p_business_id: businessId });
-  if (error) throw new Error(error.message);
+export type DeleteOutcome = "login" | "profile" | "from-farm";
+
+/**
+ * Delete a customer outright, sign-in included. Only possible for someone
+ * who has never ordered; it refuses otherwise and says to archive instead.
+ *
+ * Through the `delete-customer` Edge Function, because removing a sign-in
+ * needs the service-role key, which never ships to a browser. The function
+ * runs delete_customer as you — the database's owner and no-orders checks
+ * still decide — then removes the sign-in, and refuses the whole thing up
+ * front if farm records would keep the sign-in from going (migration 081).
+ */
+export async function deleteCustomer(id: string, businessId: number): Promise<DeleteOutcome> {
+  const { data, error } = await supabase.functions.invoke("delete-customer", {
+    body: { customerId: id, businessId },
+  });
+  if (error) throw new Error(await functionErrorText(error));
+  const removed = (data as { removed?: unknown } | null)?.removed;
+  return removed === "profile" || removed === "from-farm" ? removed : "login";
 }
 
 /**

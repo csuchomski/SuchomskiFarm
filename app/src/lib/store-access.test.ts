@@ -46,7 +46,25 @@ afterEach(() => {
 });
 
 describe("the customer's side", () => {
-  it("asks a farm, and says where they stand", async () => {
+  it("asks a farm through the Edge Function, which emails the owner, and says where they stand", async () => {
+    invokeAnswer = { data: { status: "pending", notified: true }, error: null };
+    const { requestStoreAccess } = await load();
+    expect(await requestStoreAccess(5)).toBe("pending");
+    expect(invoked).toEqual([{ name: "request-store-access", body: { businessId: 5 } }]);
+    expect(calls.filter((c) => c.rpc)).toEqual([]);
+  });
+
+  it("passes on the database's refusal in its own words, without asking again", async () => {
+    const context = new Response(JSON.stringify({ error: "That farm has no store." }), { status: 400 });
+    invokeAnswer = { data: null, error: Object.assign(new Error("non-2xx"), { context }) };
+    const { requestStoreAccess } = await load();
+    await expect(requestStoreAccess(99)).rejects.toThrow("That farm has no store.");
+    expect(calls.filter((c) => c.rpc)).toEqual([]);
+  });
+
+  it("still joins the queue when the function can't be reached — only the email is lost", async () => {
+    invokeAnswer = { data: null, error: new Error("Failed to send a request to the Edge Function") };
+    rpcAnswer = { data: "pending", error: null };
     const { requestStoreAccess } = await load();
     expect(await requestStoreAccess(5)).toBe("pending");
     expect(calls).toEqual([{ rpc: "request_store_access", args: { p_business_id: 5 } }]);

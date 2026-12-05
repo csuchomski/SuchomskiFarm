@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CustomerShell } from "../shell/CustomerShell";
 import { sendPasswordReset, signInWithPassword, useAuth } from "../../lib/auth";
-import { signUpCustomer } from "../../lib/customer";
+import { resendConfirmation, signUpCustomer } from "../../lib/customer";
 import "./sign-in.css";
 
 /**
@@ -13,7 +13,8 @@ export function CustomerAuth() {
   // A reset link that didn't work lands here: open on asking for a new one,
   // and say why.
   const { linkProblem } = useAuth();
-  const [mode, setMode] = useState<"in" | "up" | "reset">(linkProblem ? "reset" : "in");
+  // "sent": just signed up, and the one thing left is the confirmation email.
+  const [mode, setMode] = useState<"in" | "up" | "reset" | "sent">(linkProblem ? "reset" : "in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -28,7 +29,7 @@ export function CustomerAuth() {
   );
   const [notice, setNotice] = useState<string | null>(null);
 
-  const goTo = (next: "in" | "up" | "reset") => {
+  const goTo = (next: "in" | "up" | "reset" | "sent") => {
     setMode(next);
     setError(null);
     setNotice(null);
@@ -53,10 +54,20 @@ export function CustomerAuth() {
             "It can take a few minutes — check your spam folder too.",
         );
       } else {
-        const { needsConfirmation } = await signUpCustomer({ email, password, firstName, lastName, phone });
-        if (needsConfirmation) {
-          setNotice("Check your email to confirm the account, then sign in.");
+        const { needsConfirmation, alreadyRegistered } = await signUpCustomer({
+          email,
+          password,
+          firstName,
+          lastName,
+          phone,
+        });
+        if (alreadyRegistered) {
+          // Supabase sent nothing: say so, rather than send them to wait.
           setMode("in");
+          setPassword("");
+          setError(`There's already an account for ${email.trim()}. Sign in, or use "Forgot your password?".`);
+        } else if (needsConfirmation) {
+          setMode("sent");
         }
       }
     } catch (err) {
@@ -65,6 +76,78 @@ export function CustomerAuth() {
       setBusy(false);
     }
   };
+
+  const resend = async () => {
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      await resendConfirmation(email);
+      setNotice("Sent again. It can take a few minutes to arrive.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Just signed up: one job left, and it's in their inbox.
+  if (mode === "sent") {
+    return (
+      <CustomerShell activeTab="Account">
+        <div style={{ padding: "24px 16px" }}>
+          <div className="customer-auth__sent-status mono">One step left</div>
+          <div className="serif" style={{ fontSize: 34, marginBottom: 4 }}>
+            Check your email
+          </div>
+          <p style={{ fontSize: 15, marginBottom: 16 }} className="text-wrap-pretty">
+            We sent a link to <strong className="customer-auth__address">{email.trim()}</strong>. Tap it to confirm
+            your account.
+          </p>
+          <ol className="customer-auth__steps" aria-label="What to do now">
+            <li>
+              <strong>Open the email</strong> from us. If it isn't there in a few minutes, check your spam folder.
+            </li>
+            <li>
+              <strong>Tap the link</strong> in it to confirm your account.
+            </li>
+            <li>
+              <strong>Come back and sign in.</strong> The farm looks over every new account before it can order.
+            </li>
+          </ol>
+
+          {error && (
+            <p style={{ color: "var(--red)", fontSize: 13, marginTop: 12 }} role="alert">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p style={{ color: "var(--herd-green)", fontSize: 13, marginTop: 12 }} role="status">
+              {notice}
+            </p>
+          )}
+
+          <button
+            className="shop-reserve-btn"
+            type="button"
+            style={{ width: "100%", marginTop: 24 }}
+            onClick={() => {
+              setPassword("");
+              goTo("in");
+            }}
+          >
+            I've confirmed. Sign in
+          </button>
+          <button type="button" className="customer-auth__secondary" disabled={busy} onClick={() => void resend()}>
+            {busy ? "Sending…" : "Didn't get it? Send it again"}
+          </button>
+          <button type="button" className="customer-auth__forgot" style={{ marginTop: 12 }} onClick={() => goTo("up")}>
+            Wrong email? Start again
+          </button>
+        </div>
+      </CustomerShell>
+    );
+  }
 
   return (
     <CustomerShell activeTab="Account">

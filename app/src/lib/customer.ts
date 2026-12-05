@@ -326,6 +326,16 @@ export async function cancelOrder(orderId: number): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/** Send the sign-up confirmation email again, back to the page they're on. */
+export async function resendConfirmation(email: string): Promise<void> {
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email: email.trim(),
+    options: { emailRedirectTo: window.location.origin + window.location.pathname },
+  });
+  if (error) throw new Error(error.message);
+}
+
 /** The role this database gives a shop customer. Not "customer" — the live
  * rows use 'buyer', and is_farmer() keys off 'farmer'. */
 export const BUYER_ROLE = "buyer";
@@ -350,7 +360,13 @@ export async function signUpCustomer(input: {
 
   // No session when email confirmation is on, so nothing can be written as
   // this user yet. Whatever creates profiles server-side will have done so.
-  if (!data.session || !data.user) return { needsConfirmation: true };
+  //
+  // An address that already has a confirmed account comes back looking the
+  // same, but with no identities — and Supabase sends no email for it, so
+  // "check your email" would send them to wait for nothing.
+  if (!data.session || !data.user) {
+    return { needsConfirmation: true, alreadyRegistered: (data.user?.identities ?? []).length === 0 };
+  }
 
   // A trigger on auth.users appears to create the profile already — the row
   // for an account signed up through this form came back with role 'buyer',

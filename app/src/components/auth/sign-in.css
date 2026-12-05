@@ -85,3 +85,72 @@
   color: var(--herd-green);
   cursor: pointer;
 }
+
+/* Just signed up: check your email. What to do, as three numbered steps,
+   so it doesn't read as one more sign-in form. */
+.customer-auth__sent-status {
+  display: inline-block;
+  margin-bottom: 12px;
+  padding: 4px 10px;
+  border: 1px solid var(--hairline);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.customer-auth__address {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.customer-auth__steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--paper-tint);
+  border: 1px solid var(--hairline);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.customer-auth__steps li {
+  counter-increment: step;
+  position: relative;
+  padding-left: 36px;
+}
+
+.customer-auth__steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 13px/24px var(--font-sans);
+  text-align: center;
+}
+
+.customer-auth__secondary {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 13px/1 var(--font-sans);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+
+.customer-auth__secondary:disabled {
+  opacity: 0.6;
+}

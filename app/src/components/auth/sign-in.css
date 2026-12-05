@@ -154,3 +154,28 @@
 .customer-auth__secondary:disabled {
   opacity: 0.6;
 }
+
+/* A message on the sign-in form — already an account, a reset link sent, a
+   link that didn't work — as a box under the heading, where it's read
+   before the form. */
+.customer-auth__banner {
+  margin: -8px 0 20px;
+  padding: 14px 16px;
+  border: 1px solid;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.customer-auth__banner--error {
+  border-color: var(--red);
+  background: #FBECEA;
+  color: #8A1F14;
+}
+
+.customer-auth__banner--info {
+  border-color: var(--herd-green);
+  background: #EAF1E6;
+  color: #24452A;
+}

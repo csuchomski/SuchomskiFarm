@@ -163,6 +163,19 @@ export function CustomerAuth() {
               : "Enter the email you signed up with and we'll send you a link to choose a new password."}
         </p>
 
+        {/* What just happened, or what to do next, above the form rather
+            than tucked between its fields and its button. */}
+        {error && (
+          <div className="customer-auth__banner customer-auth__banner--error" role="alert">
+            {error}
+          </div>
+        )}
+        {notice && (
+          <div className="customer-auth__banner customer-auth__banner--info" role="status">
+            {notice}
+          </div>
+        )}
+
         <form onSubmit={submit}>
           {mode === "up" && (
             <>
@@ -186,17 +199,6 @@ export function CustomerAuth() {
             <button type="button" className="customer-auth__forgot" onClick={() => goTo("reset")}>
               Forgot your password?
             </button>
-          )}
-
-          {error && (
-            <p style={{ color: "var(--red)", fontSize: 13, marginTop: 12 }} role="alert">
-              {error}
-            </p>
-          )}
-          {notice && (
-            <p style={{ color: "var(--herd-green)", fontSize: 13, marginTop: 12 }} role="status">
-              {notice}
-            </p>
           )}
 
           <button className="shop-reserve-btn" type="submit" disabled={busy} style={{ width: "100%", marginTop: 24 }}>

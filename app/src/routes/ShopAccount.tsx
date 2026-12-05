@@ -245,8 +245,11 @@ export function StoreAccessGate({
     latestOnAsked.current = onAsked;
   });
 
+  // Asked on a first visit, and again on each visit while they wait: the farm
+  // is emailed about them once (083), and a visit is when a missed email gets
+  // another try. Never once they're approved or declined.
   useEffect(() => {
-    if (status !== undefined || !profile || asked.current.has(farmId)) return;
+    if ((status !== undefined && status !== "pending") || !profile || asked.current.has(farmId)) return;
     asked.current.add(farmId);
     requestStoreAccess(farmId)
       .then((result) => latestOnAsked.current(result))

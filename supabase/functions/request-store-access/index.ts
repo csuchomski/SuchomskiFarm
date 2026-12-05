@@ -3,8 +3,13 @@
 //
 // The request is the database's: request_store_access (082) runs as the
 // *caller*, the customer, exactly as the shop called it before. Only after it
-// succeeds, and only when it put them in the queue just now (they had no row
-// with this farm a moment ago), does this email the farm's owners.
+// succeeds, and only while they're waiting (pending), does this email the
+// farm's owners — once per customer per farm: the email is claimed first
+// (store_access.owner_notified_at, 083), atomically, so two requests at the
+// same moment can't both send. A failed send releases the claim.
+//
+// Every outcome is logged (sent, or skipped and why), so a missing email can
+// be traced from the function's logs.
 //
 // A customer can't read the owner's address — rightly — so that one lookup
 // uses the service-role key, here on the server only: the owners of THIS
@@ -96,32 +101,44 @@ Deno.serve(async (req) => {
   if (whoError || !who?.user) return reply(401, { error: "Sign in first." });
   const me = who.user.id;
 
-  // Did they already have a row with this farm? Their own rows are theirs to
-  // read. No row a moment ago and pending now means they've just asked.
-  const { data: before } = await asCaller
-    .from("store_access")
-    .select("status")
-    .eq("business_id", businessId)
-    .eq("customer_id", me)
-    .maybeSingle();
-
   const { data: status, error: askError } = await asCaller.rpc("request_store_access", { p_business_id: businessId });
   if (askError) return reply(400, { error: askError.message });
 
-  if (before || status !== "pending") return reply(200, { status, notified: false });
+  const skip = (why: string) => {
+    console.log(`signup notice for farm ${businessId}: skipped, ${why}`);
+    return reply(200, { status, notified: false });
+  };
+  if (status !== "pending") return skip(`status is ${status}`);
 
   const sender = SENDERS[businessId];
-  if (!sender || !RESEND_API_KEY) return reply(200, { status, notified: false });
+  if (!sender) return skip("no address to send from for this farm");
+  if (!RESEND_API_KEY) return skip("RESEND_API_KEY secret is not set");
+
+  const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+  // Claim it: only the request that sets owner_notified_at sends.
+  const { data: claimed, error: claimError } = await admin
+    .from("store_access")
+    .update({ owner_notified_at: new Date().toISOString() })
+    .eq("business_id", businessId)
+    .eq("customer_id", me)
+    .is("owner_notified_at", null)
+    .select("customer_id");
+  if (claimError) return skip(`couldn't claim the notice: ${claimError.message}`);
+  if (!claimed || claimed.length === 0) return skip("already told the owner");
+  const release = () =>
+    admin.from("store_access").update({ owner_notified_at: null }).eq("business_id", businessId).eq("customer_id", me);
 
   try {
-    const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
     const [{ data: owners }, { data: farmRow }, { data: profile }] = await Promise.all([
       admin.from("business_members").select("user_id").eq("business_id", businessId).eq("role", "owner"),
       admin.from("businesses").select("name").eq("id", businessId).maybeSingle(),
       asCaller.from("profiles").select("first_name, last_name, email, phone").eq("id", me).maybeSingle(),
     ]);
     const ownerIds = ((owners ?? []) as { user_id: string }[]).map((o) => o.user_id);
-    if (ownerIds.length === 0) return reply(200, { status, notified: false });
+    if (ownerIds.length === 0) {
+      await release();
+      return skip("the farm has no owner");
+    }
     const { data: ownerProfiles } = await admin.from("profiles").select("email").in("id", ownerIds);
     const to = [
       ...new Set(
@@ -130,7 +147,10 @@ Deno.serve(async (req) => {
           .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)),
       ),
     ];
-    if (to.length === 0) return reply(200, { status, notified: false });
+    if (to.length === 0) {
+      await release();
+      return skip("no owner has an email address");
+    }
 
     const farm = typeof farmRow?.name === "string" && farmRow.name.trim() ? farmRow.name.trim() : "Your farm";
     const name = [profile?.first_name, profile?.last_name].filter((s) => typeof s === "string" && s.trim()).join(" ").trim();
@@ -150,10 +170,13 @@ Deno.serve(async (req) => {
     });
     if (!sent.ok) {
       console.error("resend", sent.status, (await sent.text().catch(() => "")).slice(0, 300));
+      await release();
       return reply(200, { status, notified: false });
     }
+    console.log(`signup notice for farm ${businessId}: sent to ${to.length} owner(s)`);
   } catch (err) {
     console.error("notify", err);
+    await release();
     return reply(200, { status, notified: false });
   }
 

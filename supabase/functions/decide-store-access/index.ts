@@ -119,8 +119,14 @@ Deno.serve(async (req) => {
   if (status !== "approved" || before?.status === "approved") return reply(200, { status, emailed: false });
 
   const sender = SENDERS[businessId];
-  if (!sender) return reply(200, { status, emailed: false, emailNote: "This farm has no address to send email from yet." });
-  if (!RESEND_API_KEY) return reply(200, { status, emailed: false, emailNote: "Email isn't set up yet." });
+  if (!sender) {
+    console.log(`approval email for farm ${businessId}: skipped, no address to send from`);
+    return reply(200, { status, emailed: false, emailNote: "This farm has no address to send email from yet." });
+  }
+  if (!RESEND_API_KEY) {
+    console.log(`approval email for farm ${businessId}: skipped, RESEND_API_KEY secret is not set`);
+    return reply(200, { status, emailed: false, emailNote: "Email isn't set up yet." });
+  }
 
   const [{ data: person }, { data: farmRow }] = await Promise.all([
     asCaller.from("profiles").select("first_name, email").eq("id", customerId).maybeSingle(),
@@ -156,5 +162,6 @@ Deno.serve(async (req) => {
     return reply(200, { status, emailed: false, emailNote: "The email didn't send." });
   }
 
+  console.log(`approval email for farm ${businessId}: sent`);
   return reply(200, { status, emailed: true });
 });

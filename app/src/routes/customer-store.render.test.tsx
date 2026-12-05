@@ -1120,11 +1120,12 @@ describe("A new account, before the farm approves it", () => {
     expect(screen.queryByRole("button", { name: /Pickup/ })).toBeNull();
   });
 
-  it("doesn't ask again while waiting, and opens the store once approved", async () => {
+  it("checks in once per visit while waiting, and opens the store once approved", async () => {
     myAccess = new Map([[5, "pending"]]);
     await mountGate();
     expect(await screen.findByText("Check back soon.")).toBeTruthy();
-    expect(requestStoreAccess).not.toHaveBeenCalled();
+    // Once for the visit — the farm is told about them once, server side.
+    await waitFor(() => expect(requestStoreAccess).toHaveBeenCalledTimes(1));
     myAccess = new Map([[5, "approved"]]);
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByText("Fresh today")).toBeTruthy();
@@ -1134,6 +1135,7 @@ describe("A new account, before the farm approves it", () => {
     myAccess = new Map([[5, "declined"]]);
     await mountGate();
     expect(await screen.findByText("Not approved")).toBeTruthy();
+    expect(requestStoreAccess).not.toHaveBeenCalled();
     expect(screen.getByText(/hasn't approved this account for its store/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();

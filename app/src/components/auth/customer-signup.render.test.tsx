@@ -105,4 +105,15 @@ describe("After signing up", () => {
     expect(screen.queryByText("Check your email")).toBeNull();
     expect(screen.getByText("Welcome back")).toBeTruthy();
   });
+
+  it("puts that message in a box above the form, read before the fields", async () => {
+    signUpAnswer = { needsConfirmation: true, alreadyRegistered: true };
+    await signUp();
+    const banner = await screen.findByRole("alert");
+    expect(banner.className).toContain("customer-auth__banner--error");
+    const emailField = screen.getByLabelText("Email");
+    // Before the email field in the page, not between the fields and the button.
+    expect(banner.compareDocumentPosition(emailField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(banner.closest("form")).toBeNull();
+  });
 });

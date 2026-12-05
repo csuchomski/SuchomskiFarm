@@ -3,7 +3,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
 import { Pill, Button, StatTile, GridRow, Callout, InfoTip, SaveToast } from "../components/ui";
 import { fetchCustomers, fetchOrders, customerName, type Customer, type RealOrder } from "../lib/orders";
-import { deleteCustomer, hasLogin, isArchived, setArchived, updateCustomer, validateCustomer } from "../lib/customers";
+import {
+  deleteCustomer,
+  hasLogin,
+  isArchived,
+  isDeleted,
+  setArchived,
+  updateCustomer,
+  validateCustomer,
+} from "../lib/customers";
 import { groupByDate, outstanding, type CustomerOrder } from "../lib/customer";
 import { fetchStoreData, type ProductWithInventory } from "../lib/store-data";
 import {
@@ -271,6 +279,21 @@ export default function StoreCustomerDetail() {
         <>
           {error && <p style={{ fontSize: 13, color: "var(--red)", padding: "12px 0" }}>{error}</p>}
           <SaveToast note={note} onDone={() => setNote(null)} />
+
+          {isDeleted(customer) && (
+            <div style={{ margin: "12px 0" }}>
+              <Callout>
+                <strong style={{ fontWeight: 500 }}>
+                  Deleted their account
+                  {customer.deleted_at &&
+                    ` on ${new Date(customer.deleted_at).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}`}
+                  .
+                </strong>{" "}
+                Their open reservations and weekly pickups were cancelled. Everything they bought is still here, and
+                you can still edit their details. They can restore the account by signing in again.
+              </Callout>
+            </div>
+          )}
 
           {isArchived(customer) && (
             <div style={{ margin: "12px 0" }}>
@@ -564,8 +587,8 @@ export default function StoreCustomerDetail() {
             ) : (
               <>
                 <p style={{ fontSize: 13, color: "var(--ink-muted)", marginBottom: 12 }}>
-                  They've never ordered, so there's nothing to keep. Deleting removes the profile — their sign-in
-                  still exists, and signing in again would create a fresh one.
+                  They've never ordered, so there's nothing to keep. Deleting removes them and their sign-in, so
+                  the address can sign up fresh.
                 </p>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <Button size="sm" disabled={busy} onClick={() => void handleArchive(!isArchived(customer))}>

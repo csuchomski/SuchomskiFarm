@@ -33,6 +33,9 @@ const customers = [
   // Signed up and never ordered: deletable.
   { id: "cust-2", first_name: "", last_name: "", email: "quiet@example.com", phone: null,
     role: "buyer", archived_at: null, created_at: "2026-05-02T00:00:00Z" },
+  // Deleted their own account in the store (080). Kept, history and all.
+  { id: "cust-3", first_name: "Cass", last_name: "Lund", email: "cass@example.com", phone: "555-0300",
+    role: "buyer", archived_at: null, deleted_at: "2026-12-05T15:00:00Z", created_at: "2026-05-03T00:00:00Z" },
 ];
 
 const orders = [
@@ -93,7 +96,7 @@ vi.mock("../lib/jars", async (importOriginal) => ({
 type Patch = Parameters<typeof import("../lib/customers").updateCustomer>[1];
 const updateCustomer = vi.fn(async (_id: string, _patch: Patch) => customers[0]);
 const setArchived = vi.fn(async (_id: string, _archived: boolean) => undefined);
-const deleteCustomer = vi.fn(async (_id: string, _businessId: number) => undefined);
+const deleteCustomer = vi.fn(async (_id: string, _businessId: number) => "login" as const);
 
 vi.mock("../lib/customers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/customers")>()),
@@ -199,6 +202,8 @@ describe("Customer detail", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     // One press arms it; it doesn't delete.
     expect(deleteCustomer).not.toHaveBeenCalled();
+    // And it says the sign-in goes too, so the address can sign up again.
+    expect(screen.getByText(/Deleting removes them and their sign-in, so\s+the address can sign up fresh/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete" }));
     await waitFor(() => expect(deleteCustomer).toHaveBeenCalledWith("cust-2", 5));
@@ -214,6 +219,29 @@ describe("Customer detail", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText(/No customer with that id/)).toBeTruthy();
+  });
+});
+
+describe("Customer detail · a customer who deleted their account", () => {
+  it("says so, and when, and that nothing they bought is gone", async () => {
+    await mount("cust-3");
+    const note = screen.getByText(/Deleted their account on December 5, 2026\./).closest("div")!;
+    expect(note.textContent).toMatch(/open reservations and weekly pickups were cancelled/);
+    expect(note.textContent).toMatch(/Everything they bought is still here/);
+  });
+
+  it("can still be edited by the farm", async () => {
+    await mount("cust-3");
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByDisplayValue("555-0300"), { target: { value: "555-0301" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateCustomer).toHaveBeenCalledTimes(1));
+    expect(updateCustomer.mock.calls[0]).toEqual(["cust-3", expect.objectContaining({ phone: "555-0301" })]);
+  });
+
+  it("isn't marked deleted for anyone else", async () => {
+    await mount("cust-1");
+    expect(screen.queryByText(/Deleted their account/)).toBeNull();
   });
 });
 

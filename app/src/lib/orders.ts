@@ -46,6 +46,9 @@ export interface Customer {
   /** Set by a farmer on the customer page. An archived customer keeps every
    * order — see docs/migrations/024-customer-admin.sql. */
   archived_at: string | null;
+  /** Set when the customer deleted their own account in the store. Nothing
+   * is removed — see docs/migrations/080. Optional for a row read before it. */
+  deleted_at?: string | null;
   created_at: string | null;
   /** False for someone added at the farm, who has no auth.users row behind
    * them and can't sign in. See docs/migrations/026. */
@@ -95,7 +98,7 @@ export async function fetchCustomers(businessId: number): Promise<Customer[]> {
 
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, email, phone, role, archived_at, created_at, has_login")
+    .select("id, first_name, last_name, email, phone, role, archived_at, deleted_at, created_at, has_login")
     .in("id", wanted)
     .order("first_name");
   if (error) throw new Error(`profiles: ${error.message}`);

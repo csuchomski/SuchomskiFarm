@@ -4,6 +4,7 @@ import { CustomerAuth } from "../components/auth/CustomerAuth";
 import { Button, InfoTip, Pill } from "../components/ui";
 import { useAuth, signOut } from "../lib/auth";
 import { useOptionalWorkspace } from "../lib/workspace";
+import { AccountDetailsForm, DeleteAccount, DeletedAccount } from "./ShopAccount";
 import {
   cancelOrder,
   chooseShopFarm,
@@ -130,6 +131,9 @@ export default function CustomerStore() {
   const [capacity, setCapacity] = useState<DayCapacity[] | null>(null);
   const [capacityLoading, setCapacityLoading] = useState(false);
   const [tab, setTab] = useState<CustomerTab>("Store");
+  // Changing their name and phone, on the Account tab.
+  const [editingAccount, setEditingAccount] = useState(false);
+  const [accountSaved, setAccountSaved] = useState(false);
   // Confirming a collection: what's being handed over, how much of it, and
   // how it was paid for.
   const [collecting, setCollecting] = useState<Collecting>(null);
@@ -493,6 +497,16 @@ export default function CustomerStore() {
       setBusyId(null);
     }
   };
+
+  // A deleted account (080) signs in to this and nothing else: what happened,
+  // and the way back. Also where they land straight after deleting.
+  if (profile?.deleted_at) {
+    return (
+      <CustomerShell farmName={farmName}>
+        <DeletedAccount deletedAt={profile.deleted_at} onRestored={load} onSignOut={() => void signOut()} />
+      </CustomerShell>
+    );
+  }
 
   return (
     <CustomerShell
@@ -910,9 +924,40 @@ export default function CustomerStore() {
       {tab === "Account" && (
         <>
       <div className="shop-account">
-        <div className="serif" style={{ fontSize: 21, marginBottom: 4 }}>
-          {profileName}
+        {editingAccount && userId ? (
+          <AccountDetailsForm
+            userId={userId}
+            email={session.user.email ?? null}
+            profile={profile}
+            onSaved={async () => {
+              await load();
+              setEditingAccount(false);
+              setAccountSaved(true);
+            }}
+            onCancel={() => setEditingAccount(false)}
+          />
+        ) : (
+        <>
+        <div className="shop-account__head">
+          <div className="serif shop-account__name">{profileName}</div>
+          {result.state === "ok" && (
+            <button
+              type="button"
+              className="shop-account__edit"
+              onClick={() => {
+                setAccountSaved(false);
+                setEditingAccount(true);
+              }}
+            >
+              Edit
+            </button>
+          )}
         </div>
+        {accountSaved && (
+          <p role="status" style={{ fontSize: 13, color: "var(--herd-green)", margin: "0 0 8px" }}>
+            Your details are saved.
+          </p>
+        )}
         <div className="shop-account__rows">
           {profile?.email && (
             <div className="shop-account__row">
@@ -940,6 +985,8 @@ export default function CustomerStore() {
             </span>
           </div>
         </div>
+        </>
+        )}
       </div>
 
       {past.length > 0 && (
@@ -1007,6 +1054,12 @@ export default function CustomerStore() {
         >
           Sign out
         </button>
+        {/* Not for the farm's own people: their account is the farm's too,
+            and the database refuses it anyway. Nor for a login with no
+            profile row, which has nothing to mark. */}
+        {result.state === "ok" && result.myFarms.size === 0 && profile && (
+          <DeleteAccount jars={jarsHere ?? 0} onDeleted={load} />
+        )}
       </div>
         </>
       )}

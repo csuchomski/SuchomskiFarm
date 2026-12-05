@@ -51,6 +51,9 @@ const customers = [
     archived_at: null, created_at: "2026-08-08T00:00:00Z", has_login: false },
 ];
 
+/** Customers who deleted their own account (080). None unless a test adds one. */
+let deletedCustomers: (typeof customers)[number][] = [];
+
 type AddPatch = Parameters<typeof import("../lib/customers").addCustomer>[1];
 const addCustomer = vi.fn(async (_businessId: number, _p: AddPatch) => "new-id");
 
@@ -97,7 +100,7 @@ const orders = [
 vi.mock("../lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
   fetchOrders: vi.fn(async () => orders),
-  fetchCustomers: vi.fn(async () => customers),
+  fetchCustomers: vi.fn(async () => [...customers, ...deletedCustomers]),
 }));
 
 // Since migration 022 the payment list is a table read, not a constant.
@@ -426,6 +429,30 @@ describe("Customers page: archiving", () => {
 
     const link = screen.getByText("Meghan Suchomski").closest("a");
     expect(link?.getAttribute("href")).toBe("/store/customers/cust-1");
+  });
+});
+
+describe("Customers page: someone who deleted their account", () => {
+  afterEach(() => {
+    deletedCustomers = [];
+  });
+
+  it("keeps them off the list with the archived, marked as deleted when shown", async () => {
+    deletedCustomers = [
+      { id: "cust-5", first_name: "Cass", last_name: "Lund", email: "cass@example.com", phone: null, role: "buyer",
+        archived_at: null, deleted_at: "2026-12-05T15:00:00Z", created_at: "2026-05-03T00:00:00Z", has_login: true } as (typeof customers)[number],
+    ];
+    const { default: StoreCustomers } = await import("./StoreCustomers");
+    await mount(StoreCustomers, "Customers");
+
+    expect(screen.queryByText("Cass Lund")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "show 2 archived or deleted" }));
+    expect(screen.getByText("Cass Lund")).toBeTruthy();
+    expect(screen.getByText("deleted account")).toBeTruthy();
+    // The archived one is still just archived.
+    expect(screen.getAllByText("archived")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "hide archived or deleted" }));
+    expect(screen.queryByText("Cass Lund")).toBeNull();
   });
 });
 

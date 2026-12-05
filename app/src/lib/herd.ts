@@ -1,4 +1,5 @@
 import { herdSchema } from "./supabase";
+import { todayLocal } from "./local-time";
 
 /**
  * Access layer for herd.animals and the tables that describe an animal.
@@ -268,7 +269,7 @@ function pct(n: number): string {
 
 /** "2023-05-01" -> "3 years", "2026-07-24" -> "2 weeks" — coarse, matches
  * how a farmer thinks about age rather than exact day counts. */
-export function formatAge(birthDateIso: string, todayIso = new Date().toISOString().slice(0, 10)): string {
+export function formatAge(birthDateIso: string, todayIso = todayLocal()): string {
   const birth = new Date(birthDateIso);
   const today = new Date(todayIso);
   const days = Math.max(0, Math.floor((today.getTime() - birth.getTime()) / 86_400_000));

@@ -13,6 +13,7 @@ import {
 import { fetchProductionRecords, milkForLactation, peakOf, type RealProductionRecord } from "../lib/milkings";
 import { LactationCharts } from "../components/herd/LactationCharts";
 import { useWorkspace } from "../lib/workspace";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * The dairy herd's milking picture: who's in milk, how far along, and who has
@@ -35,7 +36,7 @@ type Load =
   | { state: "error"; message: string }
   | { state: "ok"; lactations: RealLactation[]; animals: RealAnimal[]; records: RealProductionRecord[] };
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 
 const COLS = "60px 1fr 64px 100px 100px 64px 110px 92px";
 /** Tag, name, DIM and status are what you check in a barn; the parity and

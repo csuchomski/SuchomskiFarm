@@ -1,4 +1,39 @@
 /**
+ * Every calendar day and wall-clock time in the app is the farm's: Central
+ * time, America/Chicago — not UTC, and not whatever zone the phone or laptop
+ * reading it happens to be set to. A record entered while travelling still
+ * belongs to the day it was on at the farm.
+ */
+export const FARM_TIME_ZONE = "America/Chicago";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+const partsFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: FARM_TIME_ZONE,
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+/** The farm's wall clock at an instant, read off field by field. */
+function farmParts(d: Date) {
+  const get = (type: string) =>
+    Number(partsFormat.formatToParts(d).find((p) => p.type === type)?.value ?? NaN);
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: get("hour") % 24,
+    minute: get("minute"),
+    second: get("second"),
+  };
+}
+
+/**
  * Between an instant and what a `datetime-local` input shows.
  *
  * The record stores instants in UTC; the farmer reads a clock on the wall. A
@@ -12,11 +47,8 @@
 export function toLocalInput(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
-    `T${pad(d.getHours())}:${pad(d.getMinutes())}`
-  );
+  const p = farmParts(d);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
 /**
@@ -35,21 +67,38 @@ export function toLocalInput(iso: string): string {
 export function localDay(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const p = farmParts(d);
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
 /** Today, as the farm's calendar has it. */
 export const todayLocal = (): string => localDay(new Date().toISOString());
 
 /**
- * Back the other way. `new Date("2026-08-14T07:30")` — no zone — is already
- * read as local time by every browser, so this is only a guard against a
- * half-typed date, which `<input type="datetime-local">` will hand over
- * while someone is still typing it.
+ * Back the other way: a farm wall-clock time, as a `datetime-local` input
+ * hands it over, to the instant it names. Guards against a half-typed date,
+ * which the input will hand over while someone is still typing it.
+ *
+ * The browser would read a zone-less string in its own zone, so the farm's
+ * offset is worked out instead: guess the instant as if the clock were UTC,
+ * see how far the farm's clock is from that, and correct — twice, so a time
+ * near a daylight-saving change lands on the right side of it.
  */
 export function fromLocalInput(value: string): string | null {
   if (value.trim() === "") return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  const m = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (!m) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const [y, mo, da, h, mi, se] = [m[1], m[2], m[3], m[4] ?? "0", m[5] ?? "0", m[6] ?? "0"].map(Number);
+  const wanted = Date.UTC(y, mo - 1, da, h, mi, se);
+  if (Number.isNaN(wanted)) return null;
+  let t = wanted;
+  for (let i = 0; i < 2; i++) {
+    const p = farmParts(new Date(t));
+    const shown = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+    t += wanted - shown;
+  }
+  return new Date(t).toISOString();
 }

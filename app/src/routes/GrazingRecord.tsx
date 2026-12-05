@@ -44,6 +44,7 @@ import { downloadCsv, exportFilename, toCsv, type Column } from "../lib/grazing-
 import Monitoring from "./Monitoring";
 import Decisions from "./Decisions";
 import "./grazing.css";
+import { localDay } from "../lib/local-time";
 
 /**
  * Herd → Annual record: everything the module holds, in the standard's own
@@ -488,8 +489,8 @@ export default function GrazingRecord() {
                       <tr key={`${r.index}-${s.paddockId}-${s.enteredAt}`}>
                         <td className="mono">{r.index}</td>
                         <td>{nameOf(s.paddockId)}</td>
-                        <td className="mono">{s.enteredAt.slice(0, 10)}</td>
-                        <td className="mono">{s.exitedAt?.slice(0, 10) ?? "still in it"}</td>
+                        <td className="mono">{localDay(s.enteredAt)}</td>
+                        <td className="mono">{(s.exitedAt ? localDay(s.exitedAt) : "still in it")}</td>
                         <td className="mono">{s.days}</td>
                         <td className="mono">{s.strips}</td>
                         <td className="mono">{s.restBeforeDays ?? "first time"}</td>

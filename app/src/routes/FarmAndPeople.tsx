@@ -14,6 +14,7 @@ import {
 import "./grazing.css";
 import "./ground.css";
 import "./farm-people.css";
+import { localDay } from "../lib/local-time";
 
 /**
  * Settings → Farm & people.
@@ -218,7 +219,7 @@ export default function FarmAndPeople() {
                   )}
                   <br />
                   <span className="gnd-meta" style={{ fontSize: 12.5, color: "var(--ink-muted)" }}>
-                    {[p.name === null ? null : p.email, `since ${p.addedAt.slice(0, 10)}`]
+                    {[p.name === null ? null : p.email, `since ${localDay(p.addedAt)}`]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>

@@ -16,6 +16,7 @@ import {
   type GrazingGroup,
 } from "../../lib/grazing";
 import "./animal-edit-form.css";
+import { todayLocal } from "../../lib/local-time";
 
 /**
  * Last-resort fallback for before migration 013 creates
@@ -37,7 +38,7 @@ const BLANK: AnimalEdit = {
   sex: "female",
   class: "calf",
   status: "active",
-  birth_date: new Date().toISOString().slice(0, 10),
+  birth_date: todayLocal(),
   notes: "",
   dam_id: null,
   sire_id: null,

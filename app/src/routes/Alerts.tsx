@@ -16,6 +16,7 @@ import {
 } from "../lib/store-alerts";
 import { useWorkspace } from "../lib/workspace";
 import "./alerts.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Everything that needs attention, in two groups that look alike: the farm
@@ -31,7 +32,7 @@ import "./alerts.css";
  * condition and goes when the thing is done, so it has nothing to press.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 
 type Load<T> = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; items: T[] };
 

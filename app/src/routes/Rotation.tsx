@@ -31,6 +31,7 @@ import {
 } from "../lib/grazing";
 import { MoveEditor } from "../components/herd/MoveEditor";
 import "./grazing.css";
+import { localDay, todayLocal } from "../lib/local-time";
 
 /**
  * Herd → Rotation: how many times round, and what came off in between.
@@ -74,7 +75,7 @@ const KINDS: { value: RemovalKind; label: string }[] = [
 ];
 
 const nowIso = () => new Date().toISOString();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayLocal();
 
 interface RoundForm {
   id: string | null;
@@ -186,7 +187,7 @@ export default function Rotation() {
       id: v.round.id,
       groupId: v.round.groupId,
       pastureId: v.round.pastureId ?? "",
-      startedOn: v.round.startedAt.slice(0, 10),
+      startedOn: localDay(v.round.startedAt),
       name: v.round.name ?? "",
       notes: v.round.notes ?? "",
     });
@@ -538,7 +539,7 @@ export default function Rotation() {
               </div>
               <p className="grz-optional" style={{ margin: "0 0 8px" }}>
                 Moves on ground that has no round covering the day they happened. Start a round
-                dated on or before {shortDate(unassigned[0].enteredAt.slice(0, 10))} to take them in.
+                dated on or before {shortDate(localDay(unassigned[0].enteredAt))} to take them in.
               </p>
               {unassigned.map((stay) => (
                 <p key={stay.enteredAt + stay.paddockId} className="rot-cut">
@@ -556,7 +557,7 @@ export default function Rotation() {
                 <span className="serif rot-round__n">{roundLabel(round)}</span>
                 <span className="mono rot-round__when">
                   {round.firstEntryAt === null ? (
-                    <>started {shortDate(round.round.startedAt.slice(0, 10))} · nothing grazed yet</>
+                    <>started {shortDate(localDay(round.round.startedAt))} · nothing grazed yet</>
                   ) : (
                     <>
                       {spanLabel(round.firstEntryAt, round.lastExitAt)} · {round.days} day

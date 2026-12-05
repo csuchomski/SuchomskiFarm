@@ -32,6 +32,7 @@ import {
 } from "../lib/milkings";
 import { useWorkspace } from "../lib/workspace";
 import "./store-products.css";
+import { todayLocal } from "../lib/local-time";
 
 type Fetch =
   | { state: "loading" }
@@ -54,7 +55,7 @@ const emptyDraft = (): ProductDraft => ({
   typeCode: "",
 });
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 
 export default function StoreProducts() {
   const { business, farmId } = useWorkspace();

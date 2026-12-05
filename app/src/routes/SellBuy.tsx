@@ -20,6 +20,7 @@ import {
   type WeightPoint,
 } from "../lib/sell-buy";
 import "./sell-buy.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Herd → Market: the sell/buy analyzer.
@@ -86,7 +87,7 @@ const num = (s: string): number => {
   return Number.isFinite(v) ? v : 0;
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayLocal();
 
 /** A report's date. Day-only, so midnight is appended rather than parsed as
  *  UTC and shown a day early. */

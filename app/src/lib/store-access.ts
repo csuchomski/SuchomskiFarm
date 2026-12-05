@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { functionErrorText } from "./function-errors";
 
 /**
  * Who may shop at a farm's store (migration 082). A new customer asks the
@@ -47,16 +48,38 @@ export async function fetchStoreAccess(businessId: number): Promise<Map<string, 
   );
 }
 
-/** The farm's owner, letting someone in or turning them away. */
+/** What deciding did: whether an approval email went, and if not, why. */
+export interface Decided {
+  emailed: boolean;
+  /** Why no email went, when one would have: no key, no address, a failure. */
+  emailNote: string | null;
+}
+
+/**
+ * The farm's owner, letting someone in or turning them away.
+ *
+ * Through the decide-store-access Edge Function, which makes the decision
+ * as you (decide_store_access, owner only) and then emails someone newly
+ * approved that the store is open to them. Sending needs the Resend key,
+ * which lives with the function and never in the browser. The decision
+ * stands whether or not the email goes.
+ */
 export async function decideStoreAccess(
   businessId: number,
   customerId: string,
   status: "approved" | "declined",
-): Promise<void> {
-  const { error } = await supabase.rpc("decide_store_access", {
-    p_business_id: businessId,
-    p_customer_id: customerId,
-    p_status: status,
+): Promise<Decided> {
+  const { data, error } = await supabase.functions.invoke("decide-store-access", {
+    body: { businessId, customerId, status },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw new Error(await functionErrorText(error));
+  const out = (data ?? {}) as { emailed?: unknown; emailNote?: unknown };
+  return { emailed: out.emailed === true, emailNote: typeof out.emailNote === "string" ? out.emailNote : null };
+}
+
+/** What to tell the farmer once someone is approved. */
+export function approvedNote(name: string, decided: Decided): string {
+  if (decided.emailed) return `${name} can shop at the store now. We emailed them to say so.`;
+  if (decided.emailNote) return `${name} can shop at the store now. No email went: ${decided.emailNote}`;
+  return `${name} can shop at the store now.`;
 }

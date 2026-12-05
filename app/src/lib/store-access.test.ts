@@ -9,8 +9,17 @@ const calls: { rpc?: string; args?: unknown; table?: string; filter?: [string, u
 let rows: unknown[] = [];
 let rpcAnswer: { data: unknown; error: { message: string } | null } = { data: "pending", error: null };
 
+const invoked: { name: string; body: unknown }[] = [];
+let invokeAnswer: { data: unknown; error: unknown } = { data: { status: "approved", emailed: true }, error: null };
+
 vi.mock("./supabase", () => ({
   supabase: {
+    functions: {
+      invoke: (name: string, opts: { body: unknown }) => {
+        invoked.push({ name, body: opts.body });
+        return Promise.resolve(invokeAnswer);
+      },
+    },
     rpc: (name: string, args: unknown) => {
       calls.push({ rpc: name, args });
       return Promise.resolve(rpcAnswer);
@@ -32,6 +41,8 @@ afterEach(() => {
   calls.length = 0;
   rows = [];
   rpcAnswer = { data: "pending", error: null };
+  invoked.length = 0;
+  invokeAnswer = { data: { status: "approved", emailed: true }, error: null };
 });
 
 describe("the customer's side", () => {
@@ -65,15 +76,31 @@ describe("the farm's side", () => {
     expect(all.get("c9")).toEqual({ status: "pending", requestedAt: "2026-12-05T10:00:00Z", decidedAt: null });
   });
 
-  it("approves or declines through the database's function, and passes on a refusal", async () => {
+  it("decides through the Edge Function, which emails someone newly approved", async () => {
     const { decideStoreAccess } = await load();
-    rpcAnswer = { data: "approved", error: null };
-    await decideStoreAccess(5, "c9", "approved");
-    expect(calls[0]).toEqual({
-      rpc: "decide_store_access",
-      args: { p_business_id: 5, p_customer_id: "c9", p_status: "approved" },
-    });
-    rpcAnswer = { data: null, error: { message: "Only the farm's owner can approve customers." } };
+    expect(await decideStoreAccess(5, "c9", "approved")).toEqual({ emailed: true, emailNote: null });
+    expect(invoked).toEqual([{ name: "decide-store-access", body: { businessId: 5, customerId: "c9", status: "approved" } }]);
+    // Never the database function directly, which would skip the email.
+    expect(calls.filter((c) => c.rpc)).toEqual([]);
+  });
+
+  it("says why no email went, and passes on a refusal in the function's words", async () => {
+    const { decideStoreAccess } = await load();
+    invokeAnswer = { data: { status: "approved", emailed: false, emailNote: "Email isn't set up yet." }, error: null };
+    expect(await decideStoreAccess(5, "c9", "approved")).toEqual({ emailed: false, emailNote: "Email isn't set up yet." });
+    const context = new Response(JSON.stringify({ error: "Only the farm's owner can approve customers." }), { status: 400 });
+    invokeAnswer = { data: null, error: Object.assign(new Error("non-2xx"), { context }) };
     await expect(decideStoreAccess(5, "c9", "declined")).rejects.toThrow(/Only the farm's owner/);
+  });
+
+  it("words the farmer's note by what happened to the email", async () => {
+    const { approvedNote } = await load();
+    expect(approvedNote("Dana Field", { emailed: true, emailNote: null })).toBe(
+      "Dana Field can shop at the store now. We emailed them to say so.",
+    );
+    expect(approvedNote("Dana Field", { emailed: false, emailNote: "They have no email address on file." })).toBe(
+      "Dana Field can shop at the store now. No email went: They have no email address on file.",
+    );
+    expect(approvedNote("Dana Field", { emailed: false, emailNote: null })).toBe("Dana Field can shop at the store now.");
   });
 });

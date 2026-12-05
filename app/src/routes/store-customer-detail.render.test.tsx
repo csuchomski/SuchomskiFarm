@@ -54,7 +54,9 @@ const orders = [
 /** Who has asked to shop at the store (082), by customer id. Nobody unless a
  *  test says so. */
 let accessRows = new Map<string, { status: "pending" | "approved" | "declined"; requestedAt: string; decidedAt: string | null }>();
-const decideStoreAccess = vi.fn(async (_b: number, _c: string, _s: "approved" | "declined") => undefined);
+/** What deciding reports back: whether the approval email went. */
+let decided: { emailed: boolean; emailNote: string | null } = { emailed: true, emailNote: null };
+const decideStoreAccess = vi.fn(async (_b: number, _c: string, _s: "approved" | "declined") => decided);
 vi.mock("../lib/store-access", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/store-access")>()),
   fetchStoreAccess: vi.fn(async () => accessRows),
@@ -379,6 +381,7 @@ describe("Customer detail · approving a new account", () => {
     expect(screen.getByText("Waiting for your approval.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(decideStoreAccess).toHaveBeenCalledWith(5, "cust-2", "approved"));
+    expect(await screen.findByText(/can shop at the store now\. We emailed them to say so\./)).toBeTruthy();
   });
 
   it("can decline them", async () => {

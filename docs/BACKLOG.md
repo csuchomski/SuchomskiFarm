@@ -1252,7 +1252,10 @@ shape of what gets through.
 
 ## Requested 2026-12-05
 
-### Email a customer when the farm approves their store account
+### ~~Email a customer when the farm approves their store account~~ Built 2026-12-05
+
+Built as the `decide-store-access` Edge Function (needs the `RESEND_API_KEY`
+function secret). The notes below are what it was built from.
 
 Asked for: "remind me to add that approved email once I setup the email."
 Waiting on the farm's email sending to work: Supabase SMTP is set up with

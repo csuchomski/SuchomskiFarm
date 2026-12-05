@@ -100,7 +100,9 @@ const orders = [
 /** Who has asked to shop at the store (082), by customer id. Nobody unless a
  *  test says so. */
 let accessRows = new Map<string, { status: "pending" | "approved" | "declined"; requestedAt: string; decidedAt: string | null }>();
-const decideStoreAccess = vi.fn(async (_b: number, _c: string, _s: "approved" | "declined") => undefined);
+/** What deciding reports back: whether the approval email went. */
+let decided: { emailed: boolean; emailNote: string | null } = { emailed: true, emailNote: null };
+const decideStoreAccess = vi.fn(async (_b: number, _c: string, _s: "approved" | "declined") => decided);
 vi.mock("../lib/store-access", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/store-access")>()),
   fetchStoreAccess: vi.fn(async () => accessRows),
@@ -546,6 +548,20 @@ describe("Customers page: new accounts waiting for approval", () => {
 
     fireEvent.click(within(queue).getByRole("button", { name: "Approve Dana Field" }));
     await waitFor(() => expect(decideStoreAccess).toHaveBeenCalledWith(5, "cust-9", "approved"));
+    expect(await screen.findByText("Dana Field can shop at the store now. We emailed them to say so.")).toBeTruthy();
+  });
+
+  it("says so when the approval email couldn't go", async () => {
+    deletedCustomers = [newcomer];
+    accessRows = new Map([["cust-9", { status: "pending", requestedAt: "2026-12-05T10:00:00Z", decidedAt: null }]]);
+    decided = { emailed: false, emailNote: "Email isn't set up yet." };
+    const { default: StoreCustomers } = await import("./StoreCustomers");
+    await mount(StoreCustomers, "Customers");
+    fireEvent.click(screen.getByRole("button", { name: "Approve Dana Field" }));
+    expect(
+      await screen.findByText("Dana Field can shop at the store now. No email went: Email isn't set up yet."),
+    ).toBeTruthy();
+    decided = { emailed: true, emailNote: null };
   });
 
   it("declines from the queue too", async () => {

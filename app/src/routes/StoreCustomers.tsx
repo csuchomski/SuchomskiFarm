@@ -12,7 +12,7 @@ import {
 } from "../lib/orders";
 import { addCustomer, hasLogin, isArchived, isDeleted, validateCustomer } from "../lib/customers";
 import { fetchJarBalances, jarWords } from "../lib/jars";
-import { decideStoreAccess, fetchStoreAccess, type AccessRow } from "../lib/store-access";
+import { approvedNote, decideStoreAccess, fetchStoreAccess, type AccessRow } from "../lib/store-access";
 import { agoInWords } from "../lib/store-alerts";
 import { useWorkspace } from "../lib/workspace";
 import { ShopLink } from "../components/shell/ShopLink";
@@ -139,11 +139,11 @@ export default function StoreCustomers() {
     setDeciding(c.id);
     setError(null);
     try {
-      await decideStoreAccess(businessId, c.id, status);
+      const decided = await decideStoreAccess(businessId, c.id, status);
       await refresh();
       setNote(
         status === "approved"
-          ? `${customerName(c)} can shop at the store now.`
+          ? approvedNote(customerName(c), decided)
           : `${customerName(c)} won't be able to order. You can approve them later from their page.`,
       );
     } catch (err) {

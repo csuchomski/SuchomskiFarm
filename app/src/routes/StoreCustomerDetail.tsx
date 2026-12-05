@@ -25,7 +25,7 @@ import {
   type JarLine,
 } from "../lib/jars";
 import { useWorkspace } from "../lib/workspace";
-import { decideStoreAccess, fetchStoreAccess, type AccessRow } from "../lib/store-access";
+import { approvedNote, decideStoreAccess, fetchStoreAccess, type AccessRow } from "../lib/store-access";
 import { agoInWords } from "../lib/store-alerts";
 import "./store-orders.css";
 import "./store-customer.css";
@@ -174,9 +174,9 @@ export default function StoreCustomerDetail() {
     setBusy(true);
     setError(null);
     try {
-      await decideStoreAccess(businessId, customer.id, status);
+      const decided = await decideStoreAccess(businessId, customer.id, status);
       await refresh();
-      setNote(status === "approved" ? "Approved. They can shop at the store now." : "Declined. They can't order.");
+      setNote(status === "approved" ? approvedNote(customerName(customer), decided) : "Declined. They can't order.");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

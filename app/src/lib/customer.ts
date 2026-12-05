@@ -13,6 +13,9 @@ export interface CustomerProfile {
   email: string;
   phone: string | null;
   role: string;
+  /** When they deleted their account in the store (080). The row and their
+   * history stay; null means active. Optional for a row read before 080. */
+  deleted_at?: string | null;
 }
 
 export interface ShopProduct {
@@ -132,11 +135,65 @@ export function outstanding(
 export async function fetchProfile(userId: string): Promise<CustomerProfile | null> {
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, email, phone, role")
+    .select("id, first_name, last_name, email, phone, role, deleted_at")
     .eq("id", userId)
     .maybeSingle();
   if (error) throw new Error(`profiles: ${error.message}`);
   return data as CustomerProfile | null;
+}
+
+/** What a customer can change about themselves. Not their email: that's what
+ * they sign in with, and changing it is Supabase's own confirmation flow. */
+export interface MyDetails {
+  firstName: string;
+  lastName: string;
+  phone: string;
+}
+
+export function validateMyDetails(d: MyDetails): string | null {
+  if (d.firstName.trim() === "" && d.lastName.trim() === "") return "Tell us your name.";
+  return null;
+}
+
+/**
+ * Their own name and phone. A plain update: "update own profile" and the
+ * column grants from 024 already allow exactly these.
+ *
+ * A login can be without a profile row — the farm deleting a customer with
+ * no orders removes the row and leaves the login. Saving then creates it,
+ * as signing up would have ("insert own profile as customer"), so the name
+ * isn't silently dropped.
+ */
+export async function updateMyDetails(userId: string, email: string | null, d: MyDetails): Promise<void> {
+  const fields = {
+    first_name: d.firstName.trim(),
+    last_name: d.lastName.trim(),
+    // Blank is "no phone", not an empty string on file.
+    phone: d.phone.trim() === "" ? null : d.phone.trim(),
+  };
+  const { data, error } = await supabase.from("profiles").update(fields).eq("id", userId).select("id");
+  if (error) throw new Error(error.message);
+  if ((data ?? []).length > 0) return;
+  const { error: insertError } = await supabase
+    .from("profiles")
+    .insert({ id: userId, email: email ?? "", role: BUYER_ROLE, ...fields });
+  if (insertError) throw new Error(insertError.message);
+}
+
+/**
+ * Delete the account, which keeps it (080): marks it deleted, cancels their
+ * open reservations and weekly pickups, and tells the farm. Nothing is
+ * removed, and the farm still sees their history.
+ */
+export async function deleteMyAccount(): Promise<void> {
+  const { error } = await supabase.rpc("delete_my_account");
+  if (error) throw new Error(error.message);
+}
+
+/** Undo it. Cancelled pickups stay cancelled. */
+export async function restoreMyAccount(): Promise<void> {
+  const { error } = await supabase.rpc("restore_my_account");
+  if (error) throw new Error(error.message);
 }
 
 export async function fetchShop(): Promise<ShopProduct[]> {

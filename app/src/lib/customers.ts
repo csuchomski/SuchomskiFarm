@@ -69,7 +69,7 @@ export async function updateCustomer(id: string, patch: CustomerPatch): Promise<
     .from("profiles")
     .update(row)
     .eq("id", id)
-    .select("id, first_name, last_name, email, phone, role, archived_at, created_at")
+    .select("id, first_name, last_name, email, phone, role, archived_at, deleted_at, created_at")
     .single();
   if (error) throw new Error(error.message);
   return data as Customer;
@@ -108,6 +108,11 @@ export async function deleteCustomer(id: string, businessId: number): Promise<vo
  * nuisance, hiding everyone is a broken page.
  */
 export const isArchived = (c: Customer): boolean => Boolean(c.archived_at);
+
+/** They deleted their own account in the store (080). Kept, like archived,
+ * and off the active list the same way — but it's theirs to undo, not the
+ * farm's, so it's told apart from archiving. */
+export const isDeleted = (c: Pick<Customer, "deleted_at">): boolean => Boolean(c.deleted_at);
 
 /**
  * `!== false`, so a row that predates migration 026 — or arrives from a

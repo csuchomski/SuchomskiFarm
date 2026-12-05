@@ -155,15 +155,38 @@ vi.mock("../lib/customer", async (importOriginal) => ({
   fetchShopFarmNames: vi.fn(async (ids: number[]) => new Map(FARM_NAMES.filter(([id]) => ids.includes(id)))),
   fetchMyOrders: vi.fn(async () => orders),
   fetchMyFarmIds: vi.fn(async () => myFarmIds),
-  fetchProfile: vi.fn(async () => ({
-    id: "u1",
-    first_name: "Meghan",
-    last_name: "Suchomski",
-    email: "meghan@example.com",
-    phone: "555-0100",
-    role: "buyer",
-  })),
+  fetchProfile: vi.fn(async () =>
+    noProfile
+      ? null
+      : {
+          id: "u1",
+          first_name: "Meghan",
+          last_name: "Suchomski",
+          email: "meghan@example.com",
+          phone: "555-0100",
+          role: "buyer",
+          deleted_at: deletedAt,
+        },
+  ),
+  updateMyDetails: (...args: unknown[]) => updateMyDetails(...args),
+  // Deleting marks the account; the next read of the profile says so.
+  deleteMyAccount: () =>
+    deleteMyAccount().then(() => {
+      deletedAt = "2026-12-05T15:00:00Z";
+    }),
+  restoreMyAccount: () =>
+    restoreMyAccount().then(() => {
+      deletedAt = null;
+    }),
 }));
+
+/** When the signed-in customer deleted their account, or null. */
+let deletedAt: string | null = null;
+/** A login whose profile row is gone. */
+let noProfile = false;
+const updateMyDetails = vi.fn(async (..._args: unknown[]) => undefined);
+const deleteMyAccount = vi.fn(async () => undefined);
+const restoreMyAccount = vi.fn(async () => undefined);
 
 /**
  * Two standing orders, pinned to the day the test actually runs rather than
@@ -269,6 +292,11 @@ afterEach(() => {
   pinnedFarm = null;
   myFarmIds = new Set();
   setOwnJars.mockClear();
+  deletedAt = null;
+  noProfile = false;
+  updateMyDetails.mockClear();
+  deleteMyAccount.mockClear();
+  restoreMyAccount.mockClear();
 });
 
 const mount = async () => {
@@ -942,5 +970,109 @@ describe("The way back to Grazerbook", () => {
     expect(back()).toBeNull();
     fireEvent.change(screen.getByLabelText("Farm"), { target: { value: "31" } });
     expect(back()).toBeTruthy();
+  });
+});
+
+describe("Their account", () => {
+  const openAccount = async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: /Account/ }));
+  };
+
+  it("edits their name and phone, starting from what's on file", async () => {
+    await openAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const form = screen.getByRole("form", { name: "Your details" });
+    expect((within(form).getByLabelText("First name") as HTMLInputElement).value).toBe("Meghan");
+    expect((within(form).getByLabelText("Last name") as HTMLInputElement).value).toBe("Suchomski");
+    expect((within(form).getByLabelText("Phone") as HTMLInputElement).value).toBe("555-0100");
+    // The sign-in address is shown, not offered.
+    expect(within(form).queryByLabelText(/email/i)).toBeNull();
+    expect(within(form).getByText(/Signed in as meghan@example\.com/)).toBeTruthy();
+
+    fireEvent.change(within(form).getByLabelText("Last name"), { target: { value: "Smith" } });
+    fireEvent.change(within(form).getByLabelText("Phone"), { target: { value: "555-0142" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(updateMyDetails).toHaveBeenCalledTimes(1));
+    expect(updateMyDetails).toHaveBeenCalledWith("u1", "meghan@example.com", {
+      firstName: "Meghan",
+      lastName: "Smith",
+      phone: "555-0142",
+    });
+    expect(await screen.findByText("Your details are saved.")).toBeTruthy();
+    expect(screen.queryByRole("form", { name: "Your details" })).toBeNull();
+  });
+
+  it("won't save without a name, and cancelling changes nothing", async () => {
+    await openAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: " " } });
+    fireEvent.change(screen.getByLabelText("Last name"), { target: { value: "" } });
+    expect(screen.getByText("Tell us your name.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(updateMyDetails).not.toHaveBeenCalled();
+    expect(screen.getByText("Meghan Suchomski")).toBeTruthy();
+  });
+
+  it("says what deleting does before doing it, and can be backed out of", async () => {
+    await openAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    const panel = screen.getByRole("group", { name: "Delete my account" });
+    expect(within(panel).getByText(/reservations and weekly pickups you have will be cancelled/)).toBeTruthy();
+    expect(within(panel).getByText(/keeps its record of what you've bought/)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("group", { name: "Delete my account" })).toBeNull();
+    expect(deleteMyAccount).not.toHaveBeenCalled();
+  });
+
+  it("reminds them of the farm's jars they still have", async () => {
+    myJars = new Map([[5, 3]]);
+    await openAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    expect(screen.getByText("You still have 3 of our jars. Please bring them back.")).toBeTruthy();
+  });
+
+  it("deletes, then shows the account as deleted with the way back", async () => {
+    await openAccount();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    const panel = screen.getByRole("group", { name: "Delete my account" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(deleteMyAccount).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Your account is deleted")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore my account" })).toBeTruthy();
+    // No shop behind it.
+    expect(screen.queryByRole("button", { name: /Store/ })).toBeNull();
+  });
+
+  it("isn't offered to the farm's own people", async () => {
+    myFarmIds = new Set([5]);
+    await openAccount();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete my account" })).toBeNull();
+  });
+
+  it("isn't offered to a login with no profile, which can still save a name", async () => {
+    noProfile = true;
+    await openAccount();
+    expect(screen.queryByRole("button", { name: "Delete my account" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Cass" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateMyDetails).toHaveBeenCalledTimes(1));
+    expect(updateMyDetails.mock.calls[0][2]).toMatchObject({ firstName: "Cass" });
+  });
+
+  it("signs a deleted account in to the restore page, and restoring opens the shop again", async () => {
+    deletedAt = "2026-12-05T15:00:00Z";
+    const { default: CustomerStore } = await import("./CustomerStore");
+    render(<CustomerStore />);
+    expect(await screen.findByText("Your account is deleted")).toBeTruthy();
+    expect(screen.getByText(/You deleted it on December 5, 2026\./)).toBeTruthy();
+    expect(screen.queryByText("Fresh today")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Restore my account" }));
+    await waitFor(() => expect(restoreMyAccount).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Fresh today")).toBeTruthy();
   });
 });

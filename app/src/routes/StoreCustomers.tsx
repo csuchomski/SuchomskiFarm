@@ -10,7 +10,7 @@ import {
   type Customer,
   type RealOrder,
 } from "../lib/orders";
-import { addCustomer, hasLogin, isArchived, validateCustomer } from "../lib/customers";
+import { addCustomer, hasLogin, isArchived, isDeleted, validateCustomer } from "../lib/customers";
 import { fetchJarBalances, jarWords } from "../lib/jars";
 import { useWorkspace } from "../lib/workspace";
 import { ShopLink } from "../components/shell/ShopLink";
@@ -92,7 +92,7 @@ export default function StoreCustomers() {
   const rows = useMemo(
     () =>
       customers
-        .filter((c) => showArchived || !isArchived(c))
+        .filter((c) => showArchived || !(isArchived(c) || isDeleted(c)))
         .sort((a, b) => {
           const sa = byId.get(a.id);
           const sb = byId.get(b.id);
@@ -101,7 +101,10 @@ export default function StoreCustomers() {
     [customers, byId, showArchived],
   );
 
-  const archivedCount = customers.filter(isArchived).length;
+  // Archived by the farm, or deleted by themselves: both kept, both off the
+  // active list, behind the one toggle.
+  const archivedCount = customers.filter((c) => isArchived(c) || isDeleted(c)).length;
+  const hiddenWord = customers.some(isDeleted) ? "archived or deleted" : "archived";
 
   const spending = summaries.reduce((s, r) => s + r.spent, 0);
   const buyers = summaries.filter((s) => s.orders > 0).length;
@@ -230,7 +233,7 @@ export default function StoreCustomers() {
               {archivedCount > 0 && (
                 <div style={{ display: "flex", justifyContent: "flex-end", padding: "0 0 8px" }}>
                   <button type="button" className="link-button mono" onClick={() => setShowArchived((v) => !v)}>
-                    {showArchived ? "hide archived" : `show ${archivedCount} archived`}
+                    {showArchived ? `hide ${hiddenWord}` : `show ${archivedCount} ${hiddenWord}`}
                   </button>
                 </div>
               )}
@@ -259,6 +262,12 @@ export default function StoreCustomers() {
                         <>
                           {" "}
                           <Pill variant="outline">archived</Pill>
+                        </>
+                      )}
+                      {isDeleted(c) && (
+                        <>
+                          {" "}
+                          <Pill variant="outline">deleted account</Pill>
                         </>
                       )}
                       {!hasLogin(c) && (

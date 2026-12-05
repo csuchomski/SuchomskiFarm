@@ -215,9 +215,6 @@
   text-wrap: pretty;
 }
 
-/* The farm's jars: how many are with this customer. Above the pickups,
-   tinted, so it reads as a standing note rather than as one more thing to
-   collect. One line: the count, and an (i) for the rule behind it. */
 /* After a confirmed pickup: thanks first, the record of it underneath. */
 .shop-thanks {
   margin: 16px 16px 0;
@@ -240,6 +237,9 @@
   color: var(--ink-muted);
 }
 
+/* The farm's jars: how many are with this customer. Above the pickups,
+   tinted, so it reads as a standing note rather than as one more thing to
+   collect. One line: the count, and an (i) for the rule behind it. */
 .shop-jars {
   display: flex;
   align-items: center;
@@ -294,6 +294,104 @@
   text-align: right;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The name, with "Edit" opposite it. */
+.shop-account__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.shop-account__name {
+  font-size: 21px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shop-account__edit {
+  flex: none;
+  padding: 4px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--herd-green);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* Editing name and phone, in place of the rows. 16px text, or Safari zooms
+   the page on focus. */
+.shop-account__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.shop-account__form .shop-subscribe__row {
+  margin-bottom: 0;
+}
+
+.shop-text-field {
+  width: 100%;
+  box-sizing: border-box;
+  font: 400 16px/1.2 var(--font-sans);
+}
+
+.shop-account__email-note {
+  margin: 0;
+}
+
+.shop-account__error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--red);
+}
+
+/* Deleting: a quiet link at the foot of the tab, and the confirmation it
+   opens. Red only on the button that does it. */
+.shop-account__delete-link {
+  display: block;
+  margin-top: 16px;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.shop-account__delete-link:hover {
+  color: var(--red);
+}
+
+.shop-account__danger {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  background: var(--paper-tint);
+}
+
+.shop-account__danger-body {
+  margin: 6px 0 12px;
+  font-size: 14px;
+  text-wrap: pretty;
+}
+
+.shop-reserve-btn--danger {
+  border-color: var(--red);
+  background: var(--red);
+}
+
+.shop-account--deleted {
+  border-bottom: 0;
+}
+
+.shop-account--deleted .shop-hero__title {
+  margin-bottom: 8px;
 }
 
 /* Shown on the Pickup tab when there's nothing waiting — better than a

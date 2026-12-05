@@ -21,11 +21,27 @@ export async function fetchMyStoreAccess(userId: string): Promise<Map<number, Ac
   return new Map(((data ?? []) as { business_id: number; status: AccessStatus }[]).map((r) => [r.business_id, r.status]));
 }
 
-/** Join a farm's queue. Asking again changes nothing and says where they stand. */
+/**
+ * Join a farm's queue. Asking again changes nothing and says where they
+ * stand.
+ *
+ * Through the request-store-access Edge Function, which asks the database
+ * as the customer and, for a new request, emails the farm's owner that
+ * someone is waiting. A refusal (4xx) is the database's answer and is
+ * passed on. If the function can't be reached at all, the database is asked
+ * directly: the customer still joins the queue and the farm still gets its
+ * in-app alert, only without the email.
+ */
 export async function requestStoreAccess(businessId: number): Promise<AskResult> {
-  const { data, error } = await supabase.rpc("request_store_access", { p_business_id: businessId });
-  if (error) throw new Error(error.message);
-  return data as AskResult;
+  const { data, error } = await supabase.functions.invoke("request-store-access", { body: { businessId } });
+  if (!error) return (data as { status: AskResult }).status;
+  const context = (error as { context?: unknown }).context;
+  if (context instanceof Response && context.status >= 400 && context.status < 500) {
+    throw new Error(await functionErrorText(error));
+  }
+  const { data: direct, error: directError } = await supabase.rpc("request_store_access", { p_business_id: businessId });
+  if (directError) throw new Error(directError.message);
+  return direct as AskResult;
 }
 
 export interface AccessRow {

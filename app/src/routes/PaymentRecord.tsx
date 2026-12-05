@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { todayLocal } from "../lib/local-time";
+import { localDay, todayLocal } from "../lib/local-time";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
 import { Button, Callout } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
@@ -103,8 +103,8 @@ const roundScopeLabel = (v: RoundView): string =>
 const roundWhen = (v: RoundView): string => {
   const what = v.round.name ?? `Round ${v.index}`;
   if (v.firstEntryAt === null) return `${what} · nothing grazed yet`;
-  const from = shortDate(v.firstEntryAt.slice(0, 10));
-  const to = v.lastExitAt === null ? "still running" : shortDate(v.lastExitAt.slice(0, 10));
+  const from = shortDate(localDay(v.firstEntryAt));
+  const to = v.lastExitAt === null ? "still running" : shortDate(localDay(v.lastExitAt));
   return `${what} · ${from} → ${to}`;
 };
 
@@ -476,10 +476,10 @@ export default function PaymentRecord() {
                     <span className="mono">
                       {chosen.firstEntryAt === null
                         ? "No moves yet"
-                        : `${shortDate(chosen.firstEntryAt.slice(0, 10))} → ${
+                        : `${shortDate(localDay(chosen.firstEntryAt))} → ${
                             chosen.lastExitAt === null
                               ? "still running"
-                              : shortDate(chosen.lastExitAt.slice(0, 10))
+                              : shortDate(localDay(chosen.lastExitAt))
                           }`}
                     </span>
                     {chosen.round.derived && (

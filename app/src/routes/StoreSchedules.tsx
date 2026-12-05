@@ -26,6 +26,7 @@ import { weeklyCommitment } from "../lib/forecast";
 import { useWorkspace } from "../lib/workspace";
 import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Standing weekly orders — the subscription side of the store.
@@ -35,7 +36,7 @@ import "./store-orders.css";
  * "promised eventually" and "spoken for now".
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 
 type Load =
   | { state: "loading" }

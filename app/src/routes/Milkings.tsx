@@ -18,6 +18,7 @@ import {
 } from "../lib/milkings";
 import { useWorkspace } from "../lib/workspace";
 import "./milkings.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Recording a milking, which is where the herd meets the store.
@@ -40,7 +41,7 @@ type Load =
 
 type Save = { state: "idle" } | { state: "saving" } | { state: "saved"; note: string } | { state: "error"; message: string };
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 
 const COLS = "60px 1fr 120px 100px";
 const COLS_SM = "44px 1fr 96px";

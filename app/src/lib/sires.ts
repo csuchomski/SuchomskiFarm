@@ -1,5 +1,6 @@
 import { herdSchema } from "./supabase";
 import type { RealAnimal } from "./herd";
+import { todayLocal } from "./local-time";
 
 /**
  * Sires and the semen in the tank.
@@ -255,7 +256,7 @@ export async function createSemenLot(farmId: string, draft: LotDraft): Promise<S
     semen_lot_id: lot.id,
     delta: straws,
     reason: "purchase",
-    date: draft.purchaseDate || new Date().toISOString().slice(0, 10),
+    date: draft.purchaseDate || todayLocal(),
     note: "Lot added",
   });
   if (tx.error) throw new Error(`Lot saved, but the straws didn't register: ${tx.error.message}`);
@@ -280,7 +281,7 @@ export async function drawStraws(
     semen_lot_id: lot.id,
     delta: -count,
     reason,
-    date: new Date().toISOString().slice(0, 10),
+    date: todayLocal(),
     note: note.trim(),
   });
   if (error) throw new Error(error.message);

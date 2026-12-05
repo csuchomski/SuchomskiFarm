@@ -39,6 +39,7 @@ import { ReproTimeline } from "../components/herd/ReproTimeline";
 import { useWorkspace } from "../lib/workspace";
 import "./store-orders.css";
 import "./breedings.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Logging a breeding.
@@ -49,7 +50,7 @@ import "./breedings.css";
  * See lib/breedings.ts.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 type Load =

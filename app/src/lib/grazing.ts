@@ -1,5 +1,6 @@
 import { herdSchema } from "./supabase";
 import { asPolygonRing, frameFor, sliceAcres, sweepLengthFt, toLocal } from "./pasture-map";
+import { localDay, todayLocal } from "./local-time";
 
 /**
  * Grazing management — the types and reads. Migration 036.
@@ -910,7 +911,7 @@ export function nextEligible(
   if (recoveryDays === null || rest.state !== "rested") return null;
   const ready = new Date(rest.since);
   ready.setDate(ready.getDate() + recoveryDays);
-  const readyOn = ready.toISOString().slice(0, 10);
+  const readyOn = localDay(ready.toISOString());
   return { readyOn, met: rest.days >= recoveryDays, shortBy: Math.max(0, recoveryDays - rest.days) };
 }
 
@@ -2347,7 +2348,7 @@ export async function recordWeight(input: {
     p_farm_id: input.farmId,
     p_animal_id: input.animalId,
     p_weight_lb: input.weightLb,
-    p_date: input.date ?? new Date().toISOString().slice(0, 10),
+    p_date: input.date ?? todayLocal(),
     p_weight_type: input.weightType ?? "adhoc",
     p_notes: input.notes ?? "",
   });

@@ -6,6 +6,7 @@ import { fetchBooksData, summarise, typeMap, type BooksData } from "../lib/books
 import { byCategory, byMonth, inRange, monthLabel, monthsBack } from "../lib/books-report";
 import { useWorkspace } from "../lib/workspace";
 import "./books-reports.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Where the money went: by month, and by category.
@@ -16,7 +17,7 @@ import "./books-reports.css";
  * double every movement between accounts.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 const money = (n: number) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 

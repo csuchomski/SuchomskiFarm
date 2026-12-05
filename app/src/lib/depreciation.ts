@@ -180,8 +180,10 @@ function daysBetween(fromIso: string, toIso: string): number {
 }
 
 function addDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00`);
-  d.setDate(d.getDate() + days);
+  // Calendar arithmetic on a UTC midnight, so reading the day back off the
+  // ISO string is exact whatever zone the device is in.
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
 

@@ -8,6 +8,7 @@ import { animalPath, formatAge } from "../lib/herd";
 import { buildAlerts, fetchAlertInputs, whenInWords, type Alert } from "../lib/alerts";
 import { fetchStoreActivity, summarize, type StoreEvent } from "../lib/store-alerts";
 import "./today.css";
+import { todayLocal } from "../lib/local-time";
 
 type Fetch = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; data: DashboardData };
 
@@ -18,7 +19,7 @@ const money = (cents: number) => {
 const dollars = (n: number) =>
   `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 
 const longDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {

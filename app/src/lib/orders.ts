@@ -1,5 +1,6 @@
 import { FALLBACK_PAYMENT_METHODS, methodCodes } from "./payment-methods";
 import { supabase } from "./supabase";
+import { localDay } from "./local-time";
 
 /**
  * Orders: reserving stock, handing it over, and taking the money.
@@ -131,7 +132,7 @@ export const isOpen = (o: RealOrder): boolean => o.status === "reserved";
  * open, or has no reserved date to count from. */
 export function daysWaiting(o: RealOrder, todayIso: string): number | null {
   if (!isOpen(o) || !o.reserved_date) return null;
-  const reserved = o.reserved_date.slice(0, 10);
+  const reserved = localDay(o.reserved_date);
   const days = Math.floor((Date.parse(`${todayIso}T00:00:00Z`) - Date.parse(`${reserved}T00:00:00Z`)) / 86_400_000);
   return days >= 0 ? days : 0;
 }

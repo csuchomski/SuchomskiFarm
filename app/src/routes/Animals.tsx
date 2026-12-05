@@ -24,6 +24,7 @@ import {
 } from "../lib/grazing";
 import { useWorkspace } from "../lib/workspace";
 import "./animals.css";
+import { todayLocal } from "../lib/local-time";
 
 type Fetch =
   | { state: "loading" }
@@ -80,7 +81,7 @@ export default function Animals() {
       const rows = await fetchAnimals(farmId);
       const breeds = await fetchBreedComposition(rows.map((r) => r.id));
       // The breeding column needs her whole repro record.
-      const repro = await fetchAlertInputs(farmId, new Date().toISOString().slice(0, 10));
+      const repro = await fetchAlertInputs(farmId, todayLocal());
       // The mob is the unit the farm actually works in — what gets moved, what
       // gets counted at the gate — so it is what this list is grouped by.
       const [mobs, members] = await Promise.all([

@@ -27,6 +27,7 @@ import {
 } from "../lib/monitoring";
 import { photoRejection, signedPhotoUrls, uploadMonitoringPhoto } from "../lib/grazing-photos";
 import "./grazing.css";
+import { localDay, todayLocal } from "../lib/local-time";
 
 /**
  * Herd → Monitoring: key areas, what was seen there, and the photo series.
@@ -58,7 +59,7 @@ type Load =
 type Sheet = null | "area" | "record";
 
 const nowIso = () => new Date().toISOString();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayLocal();
 
 export default function Monitoring() {
   const { farmId } = useWorkspace();
@@ -109,7 +110,7 @@ export default function Monitoring() {
     // to be worked out before the cadence can say anything.
     const rounds = rotationRounds({ events, paddocks, nowIso: nowIso() });
     const roundsSince = (lastOn: string) =>
-      rounds.filter((r) => r.startedAt.slice(0, 10) > lastOn).length;
+      rounds.filter((r) => localDay(r.startedAt) > lastOn).length;
 
     setLoad({ state: "ok", paddocks, areas, records, photos, plan, roundsSince });
   }, [farmId]);

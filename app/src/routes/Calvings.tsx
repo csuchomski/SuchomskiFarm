@@ -25,6 +25,7 @@ import {
 import { useWorkspace } from "../lib/workspace";
 import "./store-orders.css";
 import "./breedings.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Calvings, and the calves.
@@ -35,7 +36,7 @@ import "./breedings.css";
  * database function; see docs/migrations/028-pregnancy-and-calving.sql.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => todayLocal();
 const readable = (s: string) => s.replace(/_/g, " ");
 
 type Load =

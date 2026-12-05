@@ -97,6 +97,16 @@ const orders = [
   },
 ];
 
+/** Who has asked to shop at the store (082), by customer id. Nobody unless a
+ *  test says so. */
+let accessRows = new Map<string, { status: "pending" | "approved" | "declined"; requestedAt: string; decidedAt: string | null }>();
+const decideStoreAccess = vi.fn(async (_b: number, _c: string, _s: "approved" | "declined") => undefined);
+vi.mock("../lib/store-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/store-access")>()),
+  fetchStoreAccess: vi.fn(async () => accessRows),
+  decideStoreAccess: (b: number, c: string, st: "approved" | "declined") => decideStoreAccess(b, c, st),
+}));
+
 vi.mock("../lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
   fetchOrders: vi.fn(async () => orders),
@@ -506,5 +516,69 @@ describe("Customers page: adding one", () => {
     await mount(StoreCustomers, "Customers");
     fireEvent.click(screen.getByRole("button", { name: "New customer" }));
     expect(screen.getByText(/won't be able to sign in/)).toBeTruthy();
+  });
+});
+
+describe("Customers page: new accounts waiting for approval", () => {
+  const newcomer = {
+    id: "cust-9", first_name: "Dana", last_name: "Field", email: "dana@example.com", phone: "555-0199", role: "buyer",
+    archived_at: null, created_at: "2026-12-05T10:00:00Z", has_login: true,
+  } as (typeof customers)[number];
+
+  afterEach(() => {
+    deletedCustomers = [];
+    accessRows = new Map();
+    decideStoreAccess.mockClear();
+  });
+
+  it("lists them above everyone else, not in the list below, with Approve and Decline", async () => {
+    deletedCustomers = [newcomer];
+    accessRows = new Map([["cust-9", { status: "pending", requestedAt: "2026-12-05T10:00:00Z", decidedAt: null }]]);
+    const { default: StoreCustomers } = await import("./StoreCustomers");
+    await mount(StoreCustomers, "Customers");
+
+    const queue = screen.getByRole("region", { name: "Waiting for your approval" });
+    expect(within(queue).getByText("Waiting for your approval · 1")).toBeTruthy();
+    expect(within(queue).getByText("Dana Field")).toBeTruthy();
+    expect(within(queue).getByText(/dana@example\.com · 555-0199 · signed up/)).toBeTruthy();
+    // Once, in the queue: not also in the list.
+    expect(screen.getAllByText("Dana Field")).toHaveLength(1);
+
+    fireEvent.click(within(queue).getByRole("button", { name: "Approve Dana Field" }));
+    await waitFor(() => expect(decideStoreAccess).toHaveBeenCalledWith(5, "cust-9", "approved"));
+  });
+
+  it("declines from the queue too", async () => {
+    deletedCustomers = [newcomer];
+    accessRows = new Map([["cust-9", { status: "pending", requestedAt: "2026-12-05T10:00:00Z", decidedAt: null }]]);
+    const { default: StoreCustomers } = await import("./StoreCustomers");
+    await mount(StoreCustomers, "Customers");
+    fireEvent.click(screen.getByRole("button", { name: "Decline Dana Field" }));
+    await waitFor(() => expect(decideStoreAccess).toHaveBeenCalledWith(5, "cust-9", "declined"));
+  });
+
+  it("shows no queue when nobody is waiting", async () => {
+    const { default: StoreCustomers } = await import("./StoreCustomers");
+    await mount(StoreCustomers, "Customers");
+    expect(screen.queryByRole("region", { name: "Waiting for your approval" })).toBeNull();
+  });
+
+  it("keeps declined accounts off the list with the archived, marked when shown", async () => {
+    deletedCustomers = [newcomer];
+    accessRows = new Map([["cust-9", { status: "declined", requestedAt: "2026-12-05T10:00:00Z", decidedAt: "2026-12-05T11:00:00Z" }]]);
+    const { default: StoreCustomers } = await import("./StoreCustomers");
+    await mount(StoreCustomers, "Customers");
+    expect(screen.queryByText("Dana Field")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "show 2 archived or declined" }));
+    expect(screen.getByText("Dana Field")).toBeTruthy();
+    expect(screen.getByText("declined")).toBeTruthy();
+  });
+
+  it("leaves an approved customer in the list as anyone else", async () => {
+    accessRows = new Map([["cust-1", { status: "approved", requestedAt: "2026-06-01T10:00:00Z", decidedAt: "2026-06-01T11:00:00Z" }]]);
+    const { default: StoreCustomers } = await import("./StoreCustomers");
+    await mount(StoreCustomers, "Customers");
+    expect(screen.getByText("Meghan Suchomski")).toBeTruthy();
+    expect(screen.queryByText("declined")).toBeNull();
   });
 });

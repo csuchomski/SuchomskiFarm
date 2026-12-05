@@ -39,3 +39,16 @@ describe("an account deleted, as an alert", () => {
     expect(summarize([{ kind: "account_deleted" }, { kind: "account_deleted" }])).toBe("2 deleted accounts");
   });
 });
+
+describe("a new account to approve, as an alert", () => {
+  it("names them, says they're waiting, and goes to their page", async () => {
+    const { describeStoreEvent, STORE_KIND_LABEL, summarize } = await import("./store-alerts");
+    expect(describeStoreEvent({ ...event, kind: "access_requested", customerName: "Dana Field", customerId: "dana" })).toEqual({
+      title: "Dana Field signed up for the store",
+      detail: "Waiting for you to approve them",
+      href: "/store/customers/dana",
+    });
+    expect(STORE_KIND_LABEL.access_requested).toBe("New account");
+    expect(summarize([{ kind: "access_requested" }, { kind: "reserved" }])).toBe("1 new account to approve · 1 reservation");
+  });
+});

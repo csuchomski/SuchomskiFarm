@@ -180,6 +180,24 @@ vi.mock("../lib/customer", async (importOriginal) => ({
     }),
 }));
 
+/** Where the customer stands with each farm's store (082), by business id.
+ *  Approved at every farm in these fixtures unless a test says otherwise. */
+let myAccess: Map<number, "pending" | "approved" | "declined"> | null = new Map<number, "pending" | "approved" | "declined">([
+  [5, "approved"],
+  [13, "approved"],
+  [31, "approved"],
+]);
+const requestStoreAccess = vi.fn(async (_businessId: number) => "pending" as const);
+vi.mock("../lib/store-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/store-access")>()),
+  // Null: the read fails.
+  fetchMyStoreAccess: vi.fn(async () => {
+    if (myAccess === null) throw new Error("store_access: unreachable");
+    return myAccess;
+  }),
+  requestStoreAccess: (businessId: number) => requestStoreAccess(businessId),
+}));
+
 /** When the signed-in customer deleted their account, or null. */
 let deletedAt: string | null = null;
 /** A login whose profile row is gone. */
@@ -294,6 +312,12 @@ afterEach(() => {
   setOwnJars.mockClear();
   deletedAt = null;
   noProfile = false;
+  myAccess = new Map([
+    [5, "approved"],
+    [13, "approved"],
+    [31, "approved"],
+  ]);
+  requestStoreAccess.mockClear();
   updateMyDetails.mockClear();
   deleteMyAccount.mockClear();
   restoreMyAccount.mockClear();
@@ -1074,5 +1098,68 @@ describe("Their account", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restore my account" }));
     await waitFor(() => expect(restoreMyAccount).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Fresh today")).toBeTruthy();
+  });
+});
+
+describe("A new account, before the farm approves it", () => {
+  const mountGate = async () => {
+    const { default: CustomerStore } = await import("./CustomerStore");
+    render(<CustomerStore />);
+  };
+
+  it("asks the farm the first time, and shows a thank-you in place of the store", async () => {
+    myAccess = new Map();
+    await mountGate();
+    expect(await screen.findByText("Thanks for signing up!")).toBeTruthy();
+    await waitFor(() => expect(requestStoreAccess).toHaveBeenCalledWith(5));
+    expect(requestStoreAccess).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Suchomski Family Farm approves every new account before it can order/)).toBeTruthy();
+    expect(await screen.findByText("Check back soon.")).toBeTruthy();
+    // No shelves, no tabs.
+    expect(screen.queryByText("Fresh today")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pickup/ })).toBeNull();
+  });
+
+  it("doesn't ask again while waiting, and opens the store once approved", async () => {
+    myAccess = new Map([[5, "pending"]]);
+    await mountGate();
+    expect(await screen.findByText("Check back soon.")).toBeTruthy();
+    expect(requestStoreAccess).not.toHaveBeenCalled();
+    myAccess = new Map([[5, "approved"]]);
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("Fresh today")).toBeTruthy();
+  });
+
+  it("tells a declined account plainly, with no way to keep checking", async () => {
+    myAccess = new Map([[5, "declined"]]);
+    await mountGate();
+    expect(await screen.findByText("Not approved")).toBeTruthy();
+    expect(screen.getByText(/hasn't approved this account for its store/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.queryByText("Fresh today")).toBeNull();
+  });
+
+  it("never stops the farm's own people", async () => {
+    myAccess = new Map();
+    myFarmIds = new Set([5]);
+    await mount();
+    expect(screen.getAllByText("Milk").length).toBeGreaterThan(0);
+    expect(requestStoreAccess).not.toHaveBeenCalled();
+  });
+
+  it("has a login with no profile give its name before asking", async () => {
+    myAccess = new Map();
+    noProfile = true;
+    await mountGate();
+    expect(await screen.findByText("Tell us who you are")).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Your details" })).toBeTruthy();
+    expect(requestStoreAccess).not.toHaveBeenCalled();
+  });
+
+  it("still shows the store when where they stand can't be read — the database refuses unapproved orders", async () => {
+    myAccess = null;
+    await mount();
+    expect(screen.getAllByText("Milk").length).toBeGreaterThan(0);
   });
 });

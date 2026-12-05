@@ -110,3 +110,27 @@
   color: var(--herd-green);
   text-decoration: underline;
 }
+
+/* New store accounts waiting for the farm to let them in (082): above the
+   list, one row each, Approve and Decline opposite the name. */
+.customer-approvals {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  background: var(--paper-tint);
+}
+
+.customer-approvals__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.customer-approvals__acts {
+  display: flex;
+  gap: 8px;
+}

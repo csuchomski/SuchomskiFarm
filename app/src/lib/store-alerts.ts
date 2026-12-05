@@ -19,7 +19,7 @@ import { supabase } from "./supabase";
  * news to the farmer.
  */
 
-export type StoreEventKind = "reserved" | "scheduled" | "picked_up" | "account_deleted";
+export type StoreEventKind = "reserved" | "scheduled" | "picked_up" | "account_deleted" | "access_requested";
 
 export interface StoreEvent {
   id: number;
@@ -218,6 +218,12 @@ export function describeStoreEvent(e: StoreEvent): { title: string; detail: stri
         detail: e.scheduleId ? "This week of a weekly pickup" : "A reserved order",
         href: customerPage,
       };
+    case "access_requested":
+      return {
+        title: `${who} signed up for the store`,
+        detail: "Waiting for you to approve them",
+        href: customerPage,
+      };
     case "account_deleted":
       return {
         title: `${who} deleted their account`,
@@ -232,6 +238,7 @@ export const STORE_KIND_LABEL: Record<StoreEventKind, string> = {
   scheduled: "Weekly pickup",
   picked_up: "Picked up",
   account_deleted: "Account",
+  access_requested: "New account",
 };
 
 /** "just now", "12 min ago", "3 h ago", "yesterday", or the date. */
@@ -253,7 +260,8 @@ export function agoInWords(at: string, now: Date = new Date()): string {
 export function summarize(events: Pick<StoreEvent, "kind">[]): string {
   const n = (k: StoreEventKind) => events.filter((e) => e.kind === k).length;
   const parts: string[] = [];
-  const r = n("reserved"), s = n("scheduled"), p = n("picked_up"), d = n("account_deleted");
+  const r = n("reserved"), s = n("scheduled"), p = n("picked_up"), d = n("account_deleted"), a = n("access_requested");
+  if (a) parts.push(`${a} new account${a === 1 ? "" : "s"} to approve`);
   if (r) parts.push(`${r} reservation${r === 1 ? "" : "s"}`);
   if (s) parts.push(`${s} new weekly pickup${s === 1 ? "" : "s"}`);
   if (p) parts.push(`${p} pickup${p === 1 ? "" : "s"}`);

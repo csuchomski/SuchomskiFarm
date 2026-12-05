@@ -51,6 +51,16 @@ const orders = [
     unit_price: null, total_cost: null, amount_paid: null, payment_method: null, business_id: 5 },
 ];
 
+/** Who has asked to shop at the store (082), by customer id. Nobody unless a
+ *  test says so. */
+let accessRows = new Map<string, { status: "pending" | "approved" | "declined"; requestedAt: string; decidedAt: string | null }>();
+const decideStoreAccess = vi.fn(async (_b: number, _c: string, _s: "approved" | "declined") => undefined);
+vi.mock("../lib/store-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/store-access")>()),
+  fetchStoreAccess: vi.fn(async () => accessRows),
+  decideStoreAccess: (b: number, c: string, st: "approved" | "declined") => decideStoreAccess(b, c, st),
+}));
+
 vi.mock("../lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
   fetchCustomers: vi.fn(async () => customers),
@@ -354,5 +364,44 @@ describe("Customer detail · jars", () => {
     fireEvent.change(count(), { target: { value: "2" } });
     fireEvent.click(button("Set count"));
     await waitFor(() => expect(setJarCount).toHaveBeenCalledWith(5, "cust-2", 2));
+  });
+});
+
+describe("Customer detail · approving a new account", () => {
+  afterEach(() => {
+    accessRows = new Map();
+    decideStoreAccess.mockClear();
+  });
+
+  it("says they're waiting, and approves them", async () => {
+    accessRows = new Map([["cust-2", { status: "pending", requestedAt: "2026-12-05T10:00:00Z", decidedAt: null }]]);
+    await mount("cust-2");
+    expect(screen.getByText("Waiting for your approval.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(decideStoreAccess).toHaveBeenCalledWith(5, "cust-2", "approved"));
+  });
+
+  it("can decline them", async () => {
+    accessRows = new Map([["cust-2", { status: "pending", requestedAt: "2026-12-05T10:00:00Z", decidedAt: null }]]);
+    await mount("cust-2");
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    await waitFor(() => expect(decideStoreAccess).toHaveBeenCalledWith(5, "cust-2", "declined"));
+  });
+
+  it("offers to approve a declined account after all", async () => {
+    accessRows = new Map([["cust-2", { status: "declined", requestedAt: "2026-12-05T10:00:00Z", decidedAt: "2026-12-05T11:00:00Z" }]]);
+    await mount("cust-2");
+    expect(screen.getByText("Declined.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve them after all" }));
+    await waitFor(() => expect(decideStoreAccess).toHaveBeenCalledWith(5, "cust-2", "approved"));
+  });
+
+  it("says nothing about approval for an approved customer, or one who never asked", async () => {
+    accessRows = new Map([["cust-1", { status: "approved", requestedAt: "2026-06-01T10:00:00Z", decidedAt: "2026-06-01T11:00:00Z" }]]);
+    await mount("cust-1");
+    expect(screen.queryByText(/Waiting for your approval|Declined\./)).toBeNull();
+    cleanup();
+    await mount("cust-2");
+    expect(screen.queryByText(/Waiting for your approval|Declined\./)).toBeNull();
   });
 });

@@ -12,6 +12,8 @@ import {
 } from "../lib/orders";
 import { addCustomer, hasLogin, isArchived, isDeleted, validateCustomer } from "../lib/customers";
 import { fetchJarBalances, jarWords } from "../lib/jars";
+import { decideStoreAccess, fetchStoreAccess, type AccessRow } from "../lib/store-access";
+import { agoInWords } from "../lib/store-alerts";
 import { useWorkspace } from "../lib/workspace";
 import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
@@ -30,7 +32,14 @@ const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDi
 type Load =
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ok"; orders: RealOrder[]; customers: Customer[]; jars: Map<string, number> };
+  | {
+      state: "ok";
+      orders: RealOrder[];
+      customers: Customer[];
+      jars: Map<string, number>;
+      /** Who has asked to shop here, and where each stands (082). */
+      access: Map<string, AccessRow>;
+    };
 
 const COLS = "1fr 110px 90px 110px 110px";
 const COLS_SM = "1fr 84px 84px";
@@ -55,15 +64,16 @@ export default function StoreCustomers() {
 
   const refresh = useCallback(async () => {
     if (businessId === null) {
-      setLoad({ state: "ok", orders: [], customers: [], jars: new Map() });
+      setLoad({ state: "ok", orders: [], customers: [], jars: new Map(), access: new Map() });
       return;
     }
-    const [orders, customers, jars] = await Promise.all([
+    const [orders, customers, jars, access] = await Promise.all([
       fetchOrders(businessId),
       fetchCustomers(businessId),
       fetchJarBalances(businessId),
+      fetchStoreAccess(businessId),
     ]);
-    setLoad({ state: "ok", orders, customers, jars });
+    setLoad({ state: "ok", orders, customers, jars, access });
   }, [businessId]);
 
   useEffect(() => {
@@ -83,6 +93,15 @@ export default function StoreCustomers() {
   // are shown: the point of the list is who to ask.
   const jars = load.state === "ok" ? load.jars : EMPTY_JARS;
   const jarsOut = [...jars.values()].reduce((s, n) => s + Math.max(0, n), 0);
+  const access = load.state === "ok" ? load.access : EMPTY_ACCESS;
+  const statusOf = (c: Customer) => access.get(c.id)?.status;
+  // New accounts waiting for the farm to let them into the store: above
+  // everything else, oldest first, and not in the list below until decided.
+  const waiting = customers
+    .filter((c) => statusOf(c) === "pending")
+    .sort((a, b) => access.get(a.id)!.requestedAt.localeCompare(access.get(b.id)!.requestedAt));
+  const isDeclined = (c: Customer) => statusOf(c) === "declined";
+  const isHidden = (c: Customer) => isArchived(c) || isDeleted(c) || isDeclined(c);
 
   const summaries = useMemo(() => byCustomer(orders), [orders]);
   const byId = useMemo(() => new Map(summaries.map((s) => [s.customerId, s])), [summaries]);
@@ -92,19 +111,47 @@ export default function StoreCustomers() {
   const rows = useMemo(
     () =>
       customers
-        .filter((c) => showArchived || !(isArchived(c) || isDeleted(c)))
+        .filter((c) => statusOf(c) !== "pending")
+        .filter((c) => showArchived || !isHidden(c))
         .sort((a, b) => {
           const sa = byId.get(a.id);
           const sb = byId.get(b.id);
           return (sb?.spent ?? -1) - (sa?.spent ?? -1) || customerName(a).localeCompare(customerName(b));
         }),
-    [customers, byId, showArchived],
+    [customers, byId, showArchived, access],
   );
 
-  // Archived by the farm, or deleted by themselves: both kept, both off the
-  // active list, behind the one toggle.
-  const archivedCount = customers.filter((c) => isArchived(c) || isDeleted(c)).length;
-  const hiddenWord = customers.some(isDeleted) ? "archived or deleted" : "archived";
+  // Archived by the farm, deleted by themselves, or not let into the store:
+  // all kept, all off the active list, behind the one toggle, which names
+  // whichever of them there are.
+  const archivedCount = customers.filter(isHidden).length;
+  const hiddenWord = orList(
+    [
+      customers.some(isArchived) && "archived",
+      customers.some(isDeleted) && "deleted",
+      customers.some(isDeclined) && "declined",
+    ].filter((w): w is string => Boolean(w)),
+  );
+
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const decide = async (c: Customer, status: "approved" | "declined") => {
+    if (businessId === null) return;
+    setDeciding(c.id);
+    setError(null);
+    try {
+      await decideStoreAccess(businessId, c.id, status);
+      await refresh();
+      setNote(
+        status === "approved"
+          ? `${customerName(c)} can shop at the store now.`
+          : `${customerName(c)} won't be able to order. You can approve them later from their page.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setDeciding(null);
+    }
+  };
 
   const spending = summaries.reduce((s, r) => s + r.spent, 0);
   const buyers = summaries.filter((s) => s.orders > 0).length;
@@ -149,6 +196,52 @@ export default function StoreCustomers() {
 
           {error && <p style={{ fontSize: 13, color: "var(--red)", padding: "12px 0" }}>{error}</p>}
           <SaveToast note={note} onDone={() => setNote(null)} />
+
+          {waiting.length > 0 && (
+            <section className="customer-approvals" aria-label="Waiting for your approval">
+              <div className="eyebrow" style={{ marginBottom: 8 }}>
+                Waiting for your approval · {waiting.length}
+              </div>
+              {waiting.map((c) => {
+                const shown = customerName(c);
+                const contact = [shown === c.email ? null : c.email, c.phone].filter(Boolean).join(" · ");
+                return (
+                  <div className="customer-approvals__row" key={c.id}>
+                    <div style={{ minWidth: 0 }}>
+                      <Link className="serif customer-link" style={{ fontSize: 17 }} to={`/store/customers/${c.id}`}>
+                        {shown}
+                      </Link>
+                      <div style={{ fontSize: 13, color: "var(--ink-muted)" }}>
+                        {[contact, `signed up ${agoInWords(access.get(c.id)!.requestedAt)}`].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    <div className="customer-approvals__acts">
+                      <Button
+                        variant="filled"
+                        size="sm"
+                        disabled={deciding !== null}
+                        aria-label={`Approve ${shown}`}
+                        onClick={() => void decide(c, "approved")}
+                      >
+                        {deciding === c.id ? "Saving…" : "Approve"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={deciding !== null}
+                        aria-label={`Decline ${shown}`}
+                        onClick={() => void decide(c, "declined")}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+              <p style={{ fontSize: 13, color: "var(--ink-muted)", margin: "8px 0 0" }}>
+                New accounts can't order until you approve them. They see a note saying so when they sign in.
+              </p>
+            </section>
+          )}
 
           {adding && (
             <div className="order-form">
@@ -270,6 +363,12 @@ export default function StoreCustomers() {
                           <Pill variant="outline">deleted account</Pill>
                         </>
                       )}
+                      {isDeclined(c) && (
+                        <>
+                          {" "}
+                          <Pill variant="outline">declined</Pill>
+                        </>
+                      )}
                       {!hasLogin(c) && (
                         <>
                           {" "}
@@ -320,3 +419,10 @@ export default function StoreCustomers() {
 const EMPTY_ORDERS: RealOrder[] = [];
 const EMPTY_CUSTOMERS: Customer[] = [];
 const EMPTY_JARS = new Map<string, number>();
+const EMPTY_ACCESS = new Map<string, AccessRow>();
+
+/** "archived", "archived or deleted", "archived, deleted or declined". */
+function orList(words: string[]): string {
+  if (words.length <= 1) return words[0] ?? "archived";
+  return `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}`;
+}

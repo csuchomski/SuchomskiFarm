@@ -32,6 +32,10 @@ export interface RealTransaction {
   note: string | null;
   payer: string;
   account: string;
+  /** The store order this income line was posted from (migration 084). The
+   * order is where it changes; the books show it and leave it alone. Absent
+   * on entries made in the books, and before 084. */
+  order_id?: number | null;
 }
 
 export interface BooksData {
@@ -50,7 +54,7 @@ export async function fetchBooksData(): Promise<BooksData> {
     supabase.from("ledger_accounts").select("id, name, opening_balance, business_id").order("name"),
     supabase
       .from("ledger_transactions")
-      .select("id, business_id, date, type, category, amount, note, payer, account")
+      .select("id, business_id, date, type, category, amount, note, payer, account, order_id")
       .order("date", { ascending: false }),
     supabase.from("transaction_types").select("code, label, direction, active, sort_order").order("sort_order"),
   ]);
@@ -109,7 +113,7 @@ export async function fetchBusinessOverview(businessId: number, todayIso: string
     supabase.from("ledger_accounts").select("id, name, opening_balance, business_id").eq("business_id", businessId),
     supabase
       .from("ledger_transactions")
-      .select("id, business_id, date, type, category, amount, note, payer, account")
+      .select("id, business_id, date, type, category, amount, note, payer, account, order_id")
       .eq("business_id", businessId)
       .order("date", { ascending: false }),
     supabase.from("transaction_types").select("code, label, direction, active, sort_order").order("sort_order"),
@@ -271,7 +275,7 @@ export async function addTransaction(input: {
       payer: input.payer,
       account: input.account,
     })
-    .select("id, business_id, date, type, category, amount, note, payer, account")
+    .select("id, business_id, date, type, category, amount, note, payer, account, order_id")
     .single();
 
   if (error) throw new Error(error.message);
@@ -314,7 +318,7 @@ export async function updateTransaction(input: {
       account: input.account,
     })
     .eq("id", input.id)
-    .select("id, business_id, date, type, category, amount, note, payer, account")
+    .select("id, business_id, date, type, category, amount, note, payer, account, order_id")
     .single();
 
   if (error) throw new Error(error.message);

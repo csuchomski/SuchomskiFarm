@@ -250,3 +250,12 @@
   color: var(--ochre);
   max-width: 74ch;
 }
+
+/* A line the store posted. Read-only here: the order is where it changes. */
+.tx-store__text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  max-width: 64ch;
+}

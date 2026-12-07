@@ -2,6 +2,7 @@ import { useWorkspace } from "../../lib/workspace";
 import { signOut } from "../../lib/auth";
 import "./topbar.css";
 import { Wordmark } from "../ui";
+import { GlobalSearch } from "./GlobalSearch";
 
 export function TopBar({
   searchPlaceholder = "Search everything",
@@ -30,12 +31,9 @@ export function TopBar({
         <Wordmark className="topbar__wordmark" />
       </div>
       <div className="topbar__right">
-        {/* Non-functional placeholder; it's the first thing to go when
-            space is tight rather than something worth a row of its own. */}
-        <div className="topbar__search">
-          <span className="mono topbar__search-icon">⌕</span>
-          <span className="topbar__search-placeholder">{searchPlaceholder}</span>
-        </div>
+        {/* Animals, customers, products and pages, as you type. On a phone
+            it's a button that opens the box across the bar. */}
+        <GlobalSearch placeholder={searchPlaceholder} />
 
         {loading ? (
           <span className="eyebrow">…</span>

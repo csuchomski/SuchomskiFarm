@@ -196,7 +196,7 @@ describe("the herd, grouped by mob", () => {
 
     // A search is asking for one animal in particular, which is a different
     // act from opening the page — so that is what brings him back.
-    fireEvent.change(screen.getByLabelText(/search/i), { target: { value: "victor" } });
+    fireEvent.change(screen.getByLabelText("Search animals"), { target: { value: "victor" } });
     await waitFor(() => expect(screen.getByText("Victor")).toBeTruthy());
     expect(headed()).toContain("Off the farm");
 

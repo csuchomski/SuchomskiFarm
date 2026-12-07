@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
 import { Callout, GridRow, Pill, StatTile } from "../components/ui";
-import { fetchStoreData, type ProductWithInventory } from "../lib/store-data";
+import { fetchStoreData, type ProductWithInventory, type StoreData } from "../lib/store-data";
 import { fetchOrders, isOpen, type RealOrder } from "../lib/orders";
 import { fetchSchedules, type Schedule } from "../lib/schedules";
 import { buildForecast, summarise, weeklyCommitment, type Forecast } from "../lib/forecast";
@@ -27,7 +27,15 @@ const todayIso = todayLocal;
 type Load =
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ok"; products: ProductWithInventory[]; schedules: Schedule[]; orders: RealOrder[] };
+  | {
+      state: "ok";
+      products: ProductWithInventory[];
+      schedules: Schedule[];
+      orders: RealOrder[];
+      /** Milkings, and each day's personal use: the production history. */
+      production: StoreData["production"];
+      discards: StoreData["discards"];
+    };
 
 const RANGES = [14, 28, 56];
 
@@ -47,7 +55,7 @@ export default function StoreForecast() {
     setLoad({ state: "loading" });
     (async () => {
       if (businessId === null) {
-        setLoad({ state: "ok", products: [], schedules: [], orders: [] });
+        setLoad({ state: "ok", products: [], schedules: [], orders: [], production: [], discards: [] });
         return;
       }
       const [store, schedules, orders] = await Promise.all([
@@ -55,7 +63,15 @@ export default function StoreForecast() {
         fetchSchedules(businessId),
         fetchOrders(businessId),
       ]);
-      if (!cancelled) setLoad({ state: "ok", products: store.products, schedules, orders });
+      if (!cancelled)
+        setLoad({
+          state: "ok",
+          products: store.products,
+          schedules,
+          orders,
+          production: store.production,
+          discards: store.discards,
+        });
     })().catch(
       (err) => !cancelled && setLoad({ state: "error", message: err instanceof Error ? err.message : String(err) }),
     );
@@ -67,6 +83,8 @@ export default function StoreForecast() {
   const products = load.state === "ok" ? load.products : EMPTY_PRODUCTS;
   const schedules = load.state === "ok" ? load.schedules : EMPTY_SCHEDULES;
   const orders = load.state === "ok" ? load.orders : EMPTY_ORDERS;
+  const production = load.state === "ok" ? load.production : EMPTY_PRODUCTION;
+  const discards = load.state === "ok" ? load.discards : EMPTY_DISCARDS;
   const today = todayIso();
 
   const product = products.find((p) => p.id === selected) ?? products[0] ?? null;
@@ -79,6 +97,13 @@ export default function StoreForecast() {
           // What's free to promise: on hand less what's already reserved.
           openingOnHand: p.openToShop,
           batches: p.batches,
+          // Milk is projected from its milkings, less each day's personal
+          // use — what goes into the tank — not from the batches, which
+          // shrink as milk sells.
+          production: production.filter((r) => r.product_id === p.id),
+          setAside: discards
+            .filter((d) => d.product_id === p.id && d.auto_remainder && d.batch_produced_date)
+            .map((d) => ({ date: d.batch_produced_date!, quantity: Number(d.quantity) })),
           schedules,
           // An open reservation is already held in `reserved`, so it is not
           // subtracted again here — doing so would double-count it and
@@ -89,7 +114,7 @@ export default function StoreForecast() {
           days,
         }),
       ),
-    [products, schedules, today, days],
+    [products, schedules, today, days, production, discards],
   );
 
   const forecast: Forecast | undefined = forecasts.find((f) => f.productId === product?.id);
@@ -190,6 +215,14 @@ export default function StoreForecast() {
                 />
               </div>
 
+              {forecast.historySince && (
+                <p style={{ fontSize: 13, color: "var(--ink-muted)", margin: "0 0 12px" }}>
+                  Expected per day is the milk that went into the tank each day since{" "}
+                  {new Date(`${forecast.historySince}T12:00:00`).toLocaleDateString(undefined, { month: "long", day: "numeric" })}
+                  , after personal use.
+                </p>
+              )}
+
               {forecast.basis === "none" && (
                 <Callout>
                   Nothing has been added to stock for {product.name} in the last fortnight, so there's no production
@@ -282,3 +315,5 @@ const weekdayShort = (iso: string) => SHORT_DAYS[new Date(`${iso}T00:00:00Z`).ge
 const EMPTY_PRODUCTS: ProductWithInventory[] = [];
 const EMPTY_SCHEDULES: Schedule[] = [];
 const EMPTY_ORDERS: RealOrder[] = [];
+const EMPTY_PRODUCTION: StoreData["production"] = [];
+const EMPTY_DISCARDS: StoreData["discards"] = [];

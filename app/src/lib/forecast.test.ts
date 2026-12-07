@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildForecast, dailyProductionFromHistory, summarise, weeklyCommitment } from "./forecast";
+import { buildForecast, dailyProductionFromHistory, dailyProductionFromRecords, summarise, weeklyCommitment } from "./forecast";
 import type { Schedule } from "./schedules";
 
 // A Friday.
@@ -237,5 +237,87 @@ describe("weeklyCommitment", () => {
 
   it("is zero with nothing on the books", () => {
     expect(weeklyCommitment([], 1)).toBe(0);
+  });
+});
+
+describe("dailyProductionFromRecords — from the milkings, not the stock", () => {
+  // Patience, 1–6 December 2026: records began on the 1st.
+  const milkings = [
+    ["2026-12-01", 1.5], ["2026-12-01", 1.5], ["2026-12-02", 1.5], ["2026-12-02", 1.5],
+    ["2026-12-03", 1.5], ["2026-12-03", 1.5], ["2026-12-04", 1.5], ["2026-12-04", 1.25],
+    ["2026-12-05", 1.4], ["2026-12-05", 1.5], ["2026-12-06", 1.4], ["2026-12-06", 1.5],
+    ["2026-12-07", 1.5],
+  ].map(([produced_date, quantity]) => ({ produced_date: produced_date as string, quantity: quantity as number }));
+  const personalUse = [
+    { date: "2026-12-04", quantity: 0.25 },
+    { date: "2026-12-05", quantity: 0.4 },
+    { date: "2026-12-06", quantity: 0.4 },
+  ];
+
+  it("is what went into the tank per day since records began: about 2.75, not 0.69", () => {
+    // 17.55 milked over 1–6 Dec, less 1.05 personal use, over 6 days.
+    expect(dailyProductionFromRecords(milkings, personalUse, "2026-12-07")).toEqual({ perDay: 2.75, since: "2026-12-01" });
+  });
+
+  it("leaves today out, which is only half milked", () => {
+    const withMoreToday = [...milkings, { produced_date: "2026-12-07", quantity: 9 }];
+    expect(dailyProductionFromRecords(withMoreToday, personalUse, "2026-12-07")?.perDay).toBe(2.75);
+  });
+
+  it("counts a day missed after records began, as nothing", () => {
+    const missedThe3rd = milkings.filter((m) => m.produced_date !== "2026-12-03");
+    // 14.55 milked − 1.05 kept = 13.5 over the same 6 days.
+    expect(dailyProductionFromRecords(missedThe3rd, personalUse, "2026-12-07")?.perDay).toBe(2.25);
+  });
+
+  it("uses the whole window once records go back further than it", () => {
+    const longHistory = history(3, 30, "2026-12-07");
+    expect(dailyProductionFromRecords(longHistory, [], "2026-12-07")).toEqual({ perDay: 3, since: "2026-11-23" });
+  });
+
+  it("is null with no milkings before today", () => {
+    expect(dailyProductionFromRecords([{ produced_date: "2026-12-07", quantity: 1.5 }], [], "2026-12-07")).toBeNull();
+    expect(dailyProductionFromRecords([], [], "2026-12-07")).toBeNull();
+  });
+});
+
+describe("buildForecast — milk projects from its milkings", () => {
+  it("prefers the milkings over the batches, and says from when", () => {
+    const f = buildForecast({
+      productId: 1,
+      openingOnHand: 11,
+      // What's left in stock after a sale: the old way averaged this to 0.68.
+      batches: [
+        { produced_date: "2026-12-03", quantity: 3 },
+        { produced_date: "2026-12-04", quantity: 1.5 },
+        { produced_date: "2026-12-05", quantity: 2.5 },
+        { produced_date: "2026-12-06", quantity: 2.5 },
+      ],
+      production: [
+        { produced_date: "2026-12-05", quantity: 3 },
+        { produced_date: "2026-12-06", quantity: 3 },
+      ],
+      setAside: [],
+      schedules: [],
+      todayIso: "2026-12-07",
+      days: 7,
+    });
+    expect(f.dailyProduction).toBe(3);
+    expect(f.basis).toBe("history");
+    expect(f.historySince).toBe("2026-12-05");
+    expect(f.days[0].production).toBe(3);
+  });
+
+  it("falls back to the batches for a product with no milkings", () => {
+    const f = buildForecast({
+      productId: 3,
+      openingOnHand: 0,
+      batches: history(2, 14, "2026-12-07"),
+      schedules: [],
+      todayIso: "2026-12-07",
+      days: 7,
+    });
+    expect(f.dailyProduction).toBe(2);
+    expect(f.historySince).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
 import { Button, EarTag, GridRow } from "../components/ui";
 import {
@@ -62,6 +62,9 @@ export default function StoreProducts() {
   const businessId = business?.id ?? null;
   const [result, setResult] = useState<Fetch>({ state: "loading" });
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  // ?product=<id>, from the search box: open on that product.
+  const [params] = useSearchParams();
+  const askedFor = Number(params.get("product"));
 
   const [date, setDate] = useState(todayIso);
   const [quantity, setQuantity] = useState("");
@@ -104,8 +107,13 @@ export default function StoreProducts() {
     setSchedules(standing);
     // Reset rather than preserve: the previously selected product belongs to
     // the business we just switched away from.
-    setSelectedId(data.products.find((p) => p.batches.length > 0)?.id ?? data.products[0]?.id ?? null);
-  }, [businessId, farmId]);
+    setSelectedId(
+      data.products.find((p) => p.id === askedFor)?.id ??
+        data.products.find((p) => p.batches.length > 0)?.id ??
+        data.products[0]?.id ??
+        null,
+    );
+  }, [businessId, farmId, askedFor]);
 
   useEffect(() => {
     let cancelled = false;

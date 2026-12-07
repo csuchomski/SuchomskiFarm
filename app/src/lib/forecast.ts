@@ -42,6 +42,8 @@ export interface Forecast {
   /** Per-day production rate used, and where it came from. */
   dailyProduction: number;
   basis: ProductionBasis;
+  /** When the rate came from milkings: the first day it averages over. */
+  historySince: string | null;
   opening: number;
   /** First day the balance goes negative, or null if it never does. */
   firstShortfall: string | null;
@@ -71,6 +73,39 @@ export function dailyProductionFromHistory(
 }
 
 /**
+ * Average daily production from the milkings themselves, less what's set
+ * aside for personal use each day: what actually goes into the tank to sell.
+ *
+ * Why not the batches: a batch is stock, not production. Once milk is sold
+ * its batch empties and goes, and personal use comes out of it, so averaging
+ * batches averaged what was left over — after one 6-gallon pickup the farm
+ * that milks 3 a day was told 0.69.
+ *
+ * Over the last `windowDays` whole days, not today (half recorded until the
+ * evening). The days counted start at the window's start, or at the first
+ * milking ever recorded if that's later: days before record-keeping began
+ * aren't days of no milk. A day missed after that does count, as nothing.
+ */
+export function dailyProductionFromRecords(
+  records: { produced_date: string; quantity: number }[],
+  setAside: { date: string; quantity: number }[],
+  todayIso: string,
+  windowDays = 14,
+): { perDay: number; since: string } | null {
+  const past = records.filter((r) => r.produced_date < todayIso);
+  if (past.length === 0) return null;
+  const windowStart = addDays(todayIso, -windowDays);
+  const firstEver = past.reduce((m, r) => (r.produced_date < m ? r.produced_date : m), past[0].produced_date);
+  const since = firstEver > windowStart ? firstEver : windowStart;
+  const inWindow = (d: string) => d >= since && d < todayIso;
+  const milked = past.filter((r) => inWindow(r.produced_date)).reduce((s, r) => s + Number(r.quantity), 0);
+  if (milked === 0) return null;
+  const kept = setAside.filter((d) => inWindow(d.date)).reduce((s, d) => s + Number(d.quantity), 0);
+  const days = Math.round((parse(todayIso) - parse(since)) / MS_DAY);
+  return { perDay: round3(Math.max(0, milked - kept) / days), since };
+}
+
+/**
  * The projection.
  *
  * `forecastOverride` is products.forecast_override, which the schema treats
@@ -81,6 +116,11 @@ export function buildForecast(input: {
   productId: number;
   openingOnHand: number;
   batches: { produced_date: string; quantity: number }[];
+  /** The milkings behind the product, where there are any (milk). When
+   * present they're the production history, not the batches. */
+  production?: { produced_date: string; quantity: number }[];
+  /** Set aside each day for personal use (the automatic remainder). */
+  setAside?: { date: string; quantity: number }[];
   schedules: Schedule[];
   /** Open one-off orders, with the day they're expected to be collected. */
   reservations?: { date: string; quantity: number }[];
@@ -92,6 +132,8 @@ export function buildForecast(input: {
     productId,
     openingOnHand,
     batches,
+    production = [],
+    setAside = [],
     schedules,
     reservations = [],
     forecastOverride,
@@ -99,7 +141,8 @@ export function buildForecast(input: {
     days = 28,
   } = input;
 
-  const fromHistory = dailyProductionFromHistory(batches, todayIso);
+  const fromRecords = dailyProductionFromRecords(production, setAside, todayIso);
+  const fromHistory = fromRecords ? fromRecords.perDay : dailyProductionFromHistory(batches, todayIso);
   const dailyProduction =
     forecastOverride !== null && forecastOverride !== undefined
       ? round3(Number(forecastOverride) / 7)
@@ -160,6 +203,7 @@ export function buildForecast(input: {
     days: out,
     dailyProduction,
     basis,
+    historySince: basis === "history" && fromRecords ? fromRecords.since : null,
     opening: round3(openingOnHand),
     firstShortfall,
     worstShortfall: round3(worstShortfall),

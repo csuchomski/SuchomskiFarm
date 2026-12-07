@@ -40,6 +40,8 @@ export interface RealDiscard {
   quantity: number;
   reason: string;
   batch_produced_date: string | null;
+  /** The day's automatic personal-use remainder, rather than one entered. */
+  auto_remainder?: boolean;
 }
 
 export interface RealProductionRecord {
@@ -100,7 +102,7 @@ export async function fetchStoreData(scope: StoreScope): Promise<StoreData> {
     // matching product ids instead.
     supabase
       .from("discards")
-      .select("id, product_id, product_name, quantity, reason, batch_produced_date")
+      .select("id, product_id, product_name, quantity, reason, batch_produced_date, auto_remainder")
       .eq("business_id", businessId),
     farmId
       ? supabase

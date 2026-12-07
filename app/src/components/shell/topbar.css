@@ -1,4 +1,5 @@
 .topbar {
+  position: relative;
   height: var(--topbar-height);
   flex: none;
   display: flex;
@@ -19,13 +20,127 @@
 }
 
 .topbar__search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   border: 1px solid var(--hairline);
   background: var(--paper);
-  padding: 7px 11px;
+  padding: 0 11px;
   width: 300px;
+}
+
+.topbar__search:focus-within {
+  outline: 2px solid var(--herd-green);
+  outline-offset: 1px;
+}
+
+.topbar__search-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: 400 13px/1 var(--font-sans);
+}
+
+.topbar__search-input::placeholder {
+  color: var(--ink-faint);
+}
+
+/* The results, under the box: the best match first, the kind opposite. */
+.topbar__results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: -1px;
+  right: -1px;
+  z-index: 50;
+  max-height: min(70vh, 480px);
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.topbar__results-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.topbar__results-list:empty {
+  display: none;
+}
+
+.topbar__results-note {
+  margin: 0;
+  padding: 12px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.topbar__result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.topbar__result--active {
+  background: var(--paper-tint);
+}
+
+.topbar__result-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar__result-label {
+  font-size: 14px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__result-detail {
+  font-size: 12px;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__result-kind {
+  flex: none;
+  color: var(--ink-faint);
+}
+
+/* A phone's search button, and the close button on the opened box. */
+.topbar__search-toggle,
+.topbar__search-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--hairline);
+  background: none;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.topbar__search-close {
+  border: 0;
+  width: 36px;
 }
 
 .topbar__search-icon {
@@ -69,13 +184,6 @@
   color: var(--ink);
 }
 
-.topbar__search-placeholder {
-  font: 400 13px/1 var(--font-sans);
-  color: var(--ink-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .topbar__left {
   display: flex;
@@ -109,11 +217,30 @@
     display: inline-flex;
   }
 
-  /* The search box is a non-functional placeholder. On a 375px screen it
-     would consume the width the business switcher actually needs, so it
-     goes rather than shrinking everything around it. */
+  /* On a 375px screen the box would take the width the business switcher
+     needs, so it's a button instead, and opens across the whole bar. */
   .topbar__search {
     display: none;
+  }
+
+  .topbar__search-toggle {
+    display: inline-flex;
+  }
+
+  .topbar__search--open {
+    display: flex;
+    position: absolute;
+    inset: 6px 10px;
+    width: auto;
+    z-index: 60;
+  }
+
+  .topbar__search--open .topbar__search-close {
+    display: inline-flex;
+  }
+
+  .topbar__search-input {
+    font-size: 16px; /* or Safari zooms in on focus */
   }
 
   /* The role is repeated on every page header that shows it; the switcher

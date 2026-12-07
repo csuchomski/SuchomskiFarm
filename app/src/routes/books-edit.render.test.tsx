@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
@@ -325,5 +325,39 @@ describe("deleting an entry", () => {
     open("Co-op feed");
     open("Delete this entry");
     expect(screen.queryByText(/carrying a cost with no cheque/)).toBeNull();
+  });
+});
+
+describe("a line the store posted", () => {
+  const sale = () =>
+    tx({ id: 9, type: "income", category: "Milk sales", amount: 60, note: "Store order #4780 · 6 gallon Milk", payer: "Chris Zignego", account: "Cash", order_id: 4780 });
+
+  it("says where it came from instead of offering to edit or delete it", async () => {
+    // The database refuses those changes while the order exists (084); a
+    // panel that offered them would only fail.
+    transactions = [sale()];
+    await mount();
+    open("Store order #4780 · 6 gallon Milk");
+    expect(screen.getByText("From the store · order #4780")).toBeTruthy();
+    const panel = screen.getByText("From the store · order #4780").closest(".tx-store") as HTMLElement;
+    expect(within(panel).getByRole("link", { name: "Orders" }).getAttribute("href")).toBe("/store/orders");
+    expect(screen.queryByLabelText("Edit amount")).toBeNull();
+    expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+    open("Close");
+    expect(screen.queryByText("From the store · order #4780")).toBeNull();
+  });
+
+  it("isn't offered for attributing, since collecting it already credited the cow", async () => {
+    transactions = [sale(), tx({ id: 2, type: "income", note: "Milk", amount: 20, payer: "Thomas" })];
+    await mount();
+    expect(screen.getByText("by the order")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "attribute" })).toHaveLength(1);
+  });
+
+  it("leaves an ordinary entry editable", async () => {
+    transactions = [sale(), tx()];
+    await mount();
+    open("Co-op feed");
+    expect(screen.getByLabelText("Edit amount")).toBeTruthy();
   });
 });

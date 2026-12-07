@@ -1,6 +1,6 @@
 -- 084 — a paid store order posts to the books
 --
--- STATUS: not yet run (waiting on approval)
+-- STATUS: run 2026-12-07
 --
 -- Collecting an order wrote the payment onto the order and credited the cow
 -- (herd.revenue_entries), and never touched public.ledger_transactions. The

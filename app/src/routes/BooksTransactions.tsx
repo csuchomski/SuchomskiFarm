@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
 import { Button, Callout, GridRow, StatTile } from "../components/ui";
 import {
@@ -731,6 +732,13 @@ export default function BooksTransactions() {
                     <button type="button" className="link-button mono" onClick={() => openAttribute(t)}>
                       {mine.map((a) => animalLabel(a.animalId)).join(", ")}
                     </button>
+                  ) : t.order_id ? (
+                    // A store sale is already credited to the animals that
+                    // gave it, when it's collected. Attributing it here too
+                    // would count it twice on the cow.
+                    <span style={{ color: "var(--ink-faint)" }} title="Credited to the animals when the order was collected">
+                      by the order
+                    </span>
                   ) : canAttribute && (direction === "income" || direction === "expense") ? (
                     <button
                       type="button"
@@ -757,7 +765,25 @@ export default function BooksTransactions() {
                 </span>
               </GridRow>
 
-              {editing === t.id && (
+              {editing === t.id && t.order_id && (
+                <div className="entry-form tx-edit tx-store">
+                  <div className="eyebrow" style={{ marginBottom: 8 }}>
+                    From the store · order #{t.order_id}
+                  </div>
+                  <p className="tx-store__text">
+                    Posted when the order was collected and paid. Change the amount or how it was paid, or undo
+                    the pickup, on <Link to="/store/orders">Orders</Link>, and this entry follows. It can't be edited
+                    or deleted here, so the books and the store always agree.
+                  </p>
+                  <div className="tx-edit__actions">
+                    <Button onClick={() => setEditing(null)}>
+                      Close
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {editing === t.id && !t.order_id && (
                 <EditPanel
                   draft={draft}
                   setDraft={setDraft}

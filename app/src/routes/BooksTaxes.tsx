@@ -19,6 +19,7 @@ import {
 } from "../lib/tax";
 import { useWorkspace } from "../lib/workspace";
 import "./books-taxes.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * The filing schedule for a business, a year at a time.
@@ -32,7 +33,7 @@ import "./books-taxes.css";
  * Depreciation is a category you enter the figure into.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 const money = (n: number) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 

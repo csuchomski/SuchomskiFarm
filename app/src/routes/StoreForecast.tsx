@@ -8,6 +8,7 @@ import { fetchSchedules, type Schedule } from "../lib/schedules";
 import { buildForecast, summarise, weeklyCommitment, type Forecast } from "../lib/forecast";
 import { useWorkspace } from "../lib/workspace";
 import "./store-forecast.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Will there be enough?
@@ -21,7 +22,7 @@ import "./store-forecast.css";
  * projection built on nothing can't be mistaken for a promise.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 
 type Load =
   | { state: "loading" }

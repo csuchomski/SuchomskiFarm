@@ -24,6 +24,7 @@ import { fetchPaymentMethods, methodCodes, type PaymentMethodOption } from "../l
 import { useWorkspace } from "../lib/workspace";
 import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Orders: what's promised, handing it over, and what came in.
@@ -35,7 +36,7 @@ import "./store-orders.css";
  * the customer store already calls the same function.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 type Load =

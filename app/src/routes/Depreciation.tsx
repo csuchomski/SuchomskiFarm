@@ -24,6 +24,7 @@ import {
 } from "../lib/depreciation";
 import { useWorkspace } from "../lib/workspace";
 import "./depreciation.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Economic herd depreciation.
@@ -53,7 +54,7 @@ type Load =
 const COLS = "60px minmax(0, 1fr) 110px 110px 110px";
 const COLS_SM = "44px minmax(0, 1fr) 100px";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayLocal;
 
 export default function Depreciation() {
   const { farmId } = useWorkspace();

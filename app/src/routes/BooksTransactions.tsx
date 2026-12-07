@@ -32,11 +32,12 @@ import {
 import { fetchAnimals, type RealAnimal } from "../lib/herd";
 import { useWorkspace } from "../lib/workspace";
 import "./books-transactions.css";
+import { todayLocal } from "../lib/local-time";
 
 type Fetch = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; data: BooksData };
 type Save = { state: "idle" } | { state: "saving" } | { state: "saved" } | { state: "error"; message: string };
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 const money = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** A posted entry, as it is being corrected. */

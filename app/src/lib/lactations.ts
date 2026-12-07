@@ -1,4 +1,5 @@
 import { herdSchema } from "./supabase";
+import { todayLocal } from "./local-time";
 
 /**
  * herd.lactations — a cow's milking period, from freshening to dry-off.
@@ -31,7 +32,7 @@ export interface RealLactation {
 export const LACTATION_COLUMNS =
   "id, animal_id, lactation_number, fresh_date, dry_off_date, calving_id, peak_milk_lb, peak_dim, total_yield_lb, me305_lb, termination_reason";
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 
 // ─── derived facts ─────────────────────────────────────────────────────
 

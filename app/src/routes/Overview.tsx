@@ -5,6 +5,7 @@ import { Button, Callout, GridRow, StatTile } from "../components/ui";
 import { fetchBusinessOverview, type BusinessOverview } from "../lib/books-data";
 import { useWorkspace } from "../lib/workspace";
 import { groupsForModules } from "../components/shell/nav";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Home for a business with no herd. Today's dairy chain — milk, batches,
@@ -19,7 +20,7 @@ const dollars = (n: number) =>
 
 const signed = (n: number) => `${n < 0 ? "−" : ""}${dollars(n)}`;
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 
 const longDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {

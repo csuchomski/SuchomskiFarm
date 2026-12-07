@@ -31,6 +31,7 @@ import {
 } from "../lib/grazing";
 import { MoveEditor } from "../components/herd/MoveEditor";
 import "./grazing.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Herd → Rotation: how many times round, and what came off in between.
@@ -74,7 +75,7 @@ const KINDS: { value: RemovalKind; label: string }[] = [
 ];
 
 const nowIso = () => new Date().toISOString();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayLocal;
 
 interface RoundForm {
   id: string | null;

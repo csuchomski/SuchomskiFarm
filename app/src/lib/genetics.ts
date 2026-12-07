@@ -1,4 +1,5 @@
 import { herdSchema } from "./supabase";
+import { todayLocal } from "./local-time";
 
 /**
  * Genetics: marker genotypes, genetic-condition statuses, and what a pairing
@@ -243,7 +244,7 @@ export async function saveConditionStatus(
   const patch = {
     status,
     source: opts.source ?? "test",
-    recorded_on: opts.recordedOn ?? new Date().toISOString().slice(0, 10),
+    recorded_on: opts.recordedOn ?? todayLocal(),
     updated_at: new Date().toISOString(),
   };
 

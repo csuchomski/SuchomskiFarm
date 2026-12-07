@@ -17,6 +17,7 @@ import {
 } from "../lib/cash-forecast";
 import { useWorkspace } from "../lib/workspace";
 import "./books-reports.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Books → Cash flow: the thirteen-week rolling forecast.
@@ -54,7 +55,7 @@ const money = (n: number) =>
 /** Whole dollars, for the asides where cents are noise. */
 const dollars = (n: number) => `${n < 0 ? "−" : ""}$${Math.round(Math.abs(n)).toLocaleString()}`;
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 
 type Load =
   | { state: "loading" }

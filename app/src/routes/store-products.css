@@ -258,3 +258,15 @@ button.batch-entry__action:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* Under the batch form, for milk: who it's credited to, or that nobody is. */
+.batch-entry__note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+
+.batch-entry__note--warn {
+  color: var(--red);
+}

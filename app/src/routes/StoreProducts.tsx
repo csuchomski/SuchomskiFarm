@@ -138,6 +138,13 @@ export default function StoreProducts() {
   const sheet: MilkingEntry[] = lactatingCows.map((a) => ({ animalId: a.id, quantity: perAnimal[a.id] ?? "" }));
   const perAnimalTotal = totalOf(sheet);
   const usingPerAnimal = showPerAnimal && enteredEntries(sheet).length > 0;
+  // Milk typed as one amount, without Per animal. With one cow milking it can
+  // only be hers, so it's credited to her — otherwise it went in as stock no
+  // cow was credited for, and her lactation and record never saw it. With
+  // more than one, nobody can say whose it was, so the page warns instead.
+  const onlyCow = isMilk && lactatingCows.length === 1 ? lactatingCows[0] : null;
+  const creditOnlyCow = onlyCow !== null && !usingPerAnimal;
+  const uncreditedMilk = isMilk && lactatingCows.length > 1 && !usingPerAnimal;
 
   const productionForSelected = selected
     ? data!.production.filter((r) => r.product_id === selected.id)
@@ -169,7 +176,17 @@ export default function StoreProducts() {
     if (!canSave || !selected || businessId === null) return;
     setSave({ state: "saving" });
     try {
-      if (usingPerAnimal && farmId) {
+      if (creditOnlyCow && onlyCow && farmId) {
+        await recordMilkings({
+          farmId,
+          businessId,
+          productId: selected.id,
+          productName: selected.name,
+          unit: selected.unit,
+          producedDate: date,
+          entries: [{ animalId: onlyCow.id, quantity: qtyNum }],
+        });
+      } else if (usingPerAnimal && farmId) {
         // Goes through the same path as the Milkings page, so a batch
         // entered here and one entered there can't behave differently.
         await recordMilkings({
@@ -560,6 +577,18 @@ export default function StoreProducts() {
                 </button>
               </div>
 
+              {creditOnlyCow && onlyCow && (
+                <p className="batch-entry__note" role="note">
+                  Credited to {onlyCow.barn_name ?? `tag ${onlyCow.ear_tag}`}, the only cow milking — it counts on
+                  her record and lactation, as on the Milkings page.
+                </p>
+              )}
+              {uncreditedMilk && quantity.trim() !== "" && (
+                <p className="batch-entry__note batch-entry__note--warn" role="note">
+                  This won't be credited to any cow, so it won't count on anyone's record or lactation. Use Per animal
+                  to say whose it is.
+                </p>
+              )}
               {isMilk && showPerAnimal && (
                 <div className="per-animal">
                   <div className="eyebrow" style={{ marginBottom: 8 }}>

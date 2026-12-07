@@ -35,6 +35,7 @@ vi.mock("../lib/auth", () => ({
 
 vi.mock("../lib/store-data", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/store-data")>()),
+  addInventoryBatch: (input: unknown) => addInventoryBatch(input),
   fetchStoreData: vi.fn(async () => ({
     products: [
       {
@@ -54,19 +55,36 @@ vi.mock("../lib/store-data", async (importOriginal) => ({
   })),
 }));
 
+/** The herd, and who is milking. Nobody unless a test says so. */
+const cow = (id: string, barn: string) => ({
+  id, ear_tag: id.toUpperCase(), barn_name: barn, sex: "female", class: "cow", status: "active",
+  birth_date: "2019-04-01", sire_id: null, dam_id: null, notes: null, purpose: "dairy", origin: "raised",
+  record_type: "herd",
+});
+const milking = (animalId: string) => ({
+  id: `l-${animalId}`, animal_id: animalId, lactation_number: 5, fresh_date: "2026-10-22", dry_off_date: null,
+  calving_id: null, peak_milk_lb: null, peak_dim: null, total_yield_lb: null, me305_lb: null, termination_reason: "",
+});
+let herd: ReturnType<typeof cow>[] = [];
+let lactationRows: ReturnType<typeof milking>[] = [];
+
 vi.mock("../lib/herd", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/herd")>()),
-  fetchAnimals: vi.fn(async () => []),
+  fetchAnimals: vi.fn(async () => herd),
 }));
 
 vi.mock("../lib/lactations", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/lactations")>()),
-  fetchLactations: vi.fn(async () => []),
+  fetchLactations: vi.fn(async () => lactationRows),
 }));
+
+const recordMilkings = vi.fn(async (_input: unknown) => ({ records: [], batchId: 1, batchQuantity: 1 }));
+const addInventoryBatch = vi.fn(async (_input: unknown) => ({}));
 
 vi.mock("../lib/milkings", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/milkings")>()),
   fetchMilkProduct: vi.fn(async () => ({ id: 1, name: "Milk", unit: "gallon" })),
+  recordMilkings: (input: unknown) => recordMilkings(input),
 }));
 
 vi.mock("../lib/schedules", async (importOriginal) => ({
@@ -88,7 +106,13 @@ vi.mock("../lib/schedules", async (importOriginal) => ({
   ]),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  herd = [];
+  lactationRows = [];
+  recordMilkings.mockClear();
+  addInventoryBatch.mockClear();
+});
 
 describe("Products page", () => {
   it("opens a form when New product is pressed", async () => {
@@ -166,5 +190,57 @@ describe("Products page", () => {
     // would otherwise raise 'Not enough unreserved inventory'.
     fireEvent.change(screen.getByRole("spinbutton", { name: "Quantity to discard" }), { target: { value: "6" } });
     expect(screen.getByText(/Only 4 unreserved/)).toBeTruthy();
+  });
+});
+
+describe("Products page · adding milk", () => {
+  const openMilk = async () => {
+    const { default: StoreProducts } = await import("./StoreProducts");
+    render(
+      <MemoryRouter>
+        <StoreProducts />
+      </MemoryRouter>,
+    );
+    await screen.findAllByText("Milk");
+  };
+  const addBatch = (qty: string) => {
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: qty } });
+    fireEvent.click(screen.getByRole("button", { name: "Add batch" }));
+  };
+
+  it("credits milk to the only cow milking, the same way the Milkings page does", async () => {
+    herd = [cow("p1", "Patience"), cow("h1", "Heifer")];
+    lactationRows = [milking("p1")];
+    await openMilk();
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1.5" } });
+    expect(screen.getByText(/Credited to Patience, the only cow milking/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Add batch" }));
+    await vi.waitFor(() => expect(recordMilkings).toHaveBeenCalledTimes(1));
+    expect(recordMilkings.mock.calls[0][0]).toMatchObject({
+      farmId: "farm-1",
+      businessId: 5,
+      productId: 1,
+      entries: [{ animalId: "p1", quantity: 1.5 }],
+    });
+    // Not as stock no cow is credited for.
+    expect(addInventoryBatch).not.toHaveBeenCalled();
+  });
+
+  it("warns that milk typed as one amount isn't credited when several cows are milking", async () => {
+    herd = [cow("p1", "Patience"), cow("d1", "Daisy")];
+    lactationRows = [milking("p1"), milking("d1")];
+    await openMilk();
+    addBatch("3");
+    expect(screen.getByText(/won't be credited to any cow/)).toBeTruthy();
+    await vi.waitFor(() => expect(addInventoryBatch).toHaveBeenCalledTimes(1));
+    expect(recordMilkings).not.toHaveBeenCalled();
+  });
+
+  it("adds plain stock, with nothing said about cows, when nobody is milking", async () => {
+    await openMilk();
+    addBatch("2");
+    expect(screen.queryByText(/Credited to|won't be credited/)).toBeNull();
+    await vi.waitFor(() => expect(addInventoryBatch).toHaveBeenCalledTimes(1));
+    expect(recordMilkings).not.toHaveBeenCalled();
   });
 });

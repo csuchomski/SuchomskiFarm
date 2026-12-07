@@ -34,6 +34,7 @@ import { BreedEditor } from "../components/herd/BreedEditor";
 import { fetchBreeds as fetchHerdBreeds, fetchComposition, type Breed, type BreedShare } from "../lib/gestation";
 import { useWorkspace } from "../lib/workspace";
 import "./sires.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * The bulls and what's left of them in the tank.
@@ -44,7 +45,7 @@ import "./sires.css";
  * without cutting them out of a pedigree. See lib/sires.ts.
  */
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 
 const COLS = "1fr 110px 90px 130px 110px";
 const COLS_SM = "1fr 74px 84px";

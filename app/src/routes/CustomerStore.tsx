@@ -50,6 +50,7 @@ import { maxOffer, quantityLabel, quantityOptions, stepFor } from "../lib/quanti
 import { fetchMyJars, jarRule, jarsFor, jarWords } from "../lib/jars";
 import { GRAZERBOOK_URL, storeBuildFarm } from "../lib/store-sites";
 import "./customer-store.css";
+import { todayLocal } from "../lib/local-time";
 
 type Fetch =
   | { state: "loading" }
@@ -234,7 +235,7 @@ export default function CustomerStore() {
     setActionError(null);
     setCapacity(null);
     setCapacityLoading(true);
-    const onShelf = capacityFromStock(product.available, new Date().toISOString().slice(0, 10));
+    const onShelf = capacityFromStock(product.available, todayLocal());
     try {
       const rows = await fetchScheduleCapacity(product.id);
       setCapacity(rows ?? onShelf);
@@ -397,7 +398,7 @@ export default function CustomerStore() {
   const open = orders.filter((o) => !o.cancelled_date && !o.picked_up_date && onThisFarm(o.product_id));
   const schedules = result.state === "ok" ? result.schedules : [];
   const activeSchedules = schedules.filter((s) => s.cancelled_at === null && onThisFarm(s.product_id));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   const past = orders.filter((o) => o.cancelled_date || o.picked_up_date);
   const profile = result.state === "ok" ? result.profile : null;
   const profileName =

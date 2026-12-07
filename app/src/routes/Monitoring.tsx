@@ -27,6 +27,7 @@ import {
 } from "../lib/monitoring";
 import { photoRejection, signedPhotoUrls, uploadMonitoringPhoto } from "../lib/grazing-photos";
 import "./grazing.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Herd → Monitoring: key areas, what was seen there, and the photo series.
@@ -58,7 +59,7 @@ type Load =
 type Sheet = null | "area" | "record";
 
 const nowIso = () => new Date().toISOString();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayLocal;
 
 export default function Monitoring() {
   const { farmId } = useWorkspace();

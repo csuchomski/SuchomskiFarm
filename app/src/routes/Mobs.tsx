@@ -16,6 +16,7 @@ import {
   type GrazingGroupMember,
 } from "../lib/grazing";
 import "./grazing.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Herd → Mobs: who is actually on the grass.
@@ -51,7 +52,7 @@ const COLS = "1fr 120px 120px 96px";
    only be corrected at a desk. */
 const COLS_SM = "1fr 76px 96px";
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayLocal;
 
 const nameOf = (a: RealAnimal) => (a.barn_name ? `${a.barn_name} · ${a.ear_tag}` : a.ear_tag);
 

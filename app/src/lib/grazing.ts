@@ -1,5 +1,6 @@
 import { herdSchema } from "./supabase";
 import { asPolygonRing, frameFor, sliceAcres, sweepLengthFt, toLocal } from "./pasture-map";
+import { todayLocal } from "./local-time";
 
 /**
  * Grazing management — the types and reads. Migration 036.
@@ -2347,7 +2348,7 @@ export async function recordWeight(input: {
     p_farm_id: input.farmId,
     p_animal_id: input.animalId,
     p_weight_lb: input.weightLb,
-    p_date: input.date ?? new Date().toISOString().slice(0, 10),
+    p_date: input.date ?? todayLocal(),
     p_weight_type: input.weightType ?? "adhoc",
     p_notes: input.notes ?? "",
   });

@@ -70,7 +70,7 @@ import {
   type LonLat,
 } from "../lib/pasture-map";
 import { useMapScale } from "../lib/use-map-scale";
-import { fromLocalInput, toLocalInput } from "../lib/local-time";
+import { fromLocalInput, toLocalInput, todayLocal } from "../lib/local-time";
 import { nextStripNumber, stripNumbers } from "../lib/grazing-report";
 import "./grazing.css";
 
@@ -163,7 +163,7 @@ function restWords(r: BoardRow): string {
 }
 
 const nowIso = () => new Date().toISOString();
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayLocal;
 
 /** "Sat, Nov 7, 6:30 AM" — a moment, as the farmer would say it. */
 const momentWords = (iso: string) =>

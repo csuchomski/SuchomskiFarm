@@ -18,6 +18,7 @@ import {
 } from "../lib/milkings";
 import { useWorkspace } from "../lib/workspace";
 import "./milkings.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Recording a milking, which is where the herd meets the store.
@@ -40,7 +41,7 @@ type Load =
 
 type Save = { state: "idle" } | { state: "saving" } | { state: "saved"; note: string } | { state: "error"; message: string };
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = todayLocal;
 
 const COLS = "60px 1fr 120px 100px";
 const COLS_SM = "44px 1fr 96px";
@@ -54,6 +55,27 @@ export default function Milkings() {
 
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [date, setDate] = useState(todayIso);
+  // The day the date field was last set to "today" by the page itself. A tab
+  // left open overnight on a phone otherwise offers yesterday the next
+  // morning, and the morning's milk is filed under the day before. On coming
+  // back to the page on a new day, a date nobody changed moves on with the
+  // calendar; one picked on purpose stays.
+  const [pageDay, setPageDay] = useState(todayIso);
+  useEffect(() => {
+    const catchUp = () => {
+      if (document.visibilityState === "hidden") return;
+      const now = todayIso();
+      if (now === pageDay) return;
+      setDate((d) => (d === pageDay ? now : d));
+      setPageDay(now);
+    };
+    document.addEventListener("visibilitychange", catchUp);
+    window.addEventListener("focus", catchUp);
+    return () => {
+      document.removeEventListener("visibilitychange", catchUp);
+      window.removeEventListener("focus", catchUp);
+    };
+  }, [pageDay]);
   const [entries, setEntries] = useState<Record<string, string>>({});
   const [save, setSave] = useState<Save>({ state: "idle" });
 

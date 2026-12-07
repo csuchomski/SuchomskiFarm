@@ -12,6 +12,7 @@ import {
   type ManagementDecision,
 } from "../lib/grazing";
 import "./grazing.css";
+import { todayLocal } from "../lib/local-time";
 
 /**
  * Herd → Decisions: what changed, why, and what came of it.
@@ -44,7 +45,7 @@ type Load =
       contingencies: ContingencyPlan[];
     };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = todayLocal;
 
 export default function Decisions() {
   const { farmId } = useWorkspace();

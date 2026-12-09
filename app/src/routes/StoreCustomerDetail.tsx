@@ -25,6 +25,7 @@ import {
   type JarLine,
 } from "../lib/jars";
 import { useWorkspace } from "../lib/workspace";
+import { CustomerWeeklyPickups } from "../components/store/CustomerWeeklyPickups";
 import { approvedNote, decideStoreAccess, fetchStoreAccess, type AccessRow } from "../lib/store-access";
 import { agoInWords } from "../lib/store-alerts";
 import "./store-orders.css";
@@ -568,6 +569,17 @@ export default function StoreCustomerDetail() {
                 </div>
               )}
             </section>
+          )}
+
+          {/* ── the pickup they make every week ── */}
+          {businessId !== null && !isDeleted(customer) && (
+            <CustomerWeeklyPickups
+              businessId={businessId}
+              customerId={customer.id}
+              name={customerName(customer)}
+              products={products}
+              onSaved={setNote}
+            />
           )}
 
           {/* ── what they've bought ── */}

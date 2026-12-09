@@ -97,6 +97,7 @@ export const allGroups: NavGroup[] = [
     items: [
       { label: "Products", to: "/store/products" },
       { label: "Orders", to: "/store/orders" },
+      { label: "Weekly pickups", to: "/store/schedules" },
       { label: "Forecast", to: "/store/forecast" },
       { label: "Customers", to: "/store/customers" },
     ],

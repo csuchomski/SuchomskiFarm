@@ -83,7 +83,7 @@ const mount = async () => {
       <StoreSchedules />
     </MemoryRouter>,
   );
-  await screen.findByText("Weekly pickups");
+  await screen.findByText("On the schedule");
 };
 
 const row = (customer: string, product: string) =>

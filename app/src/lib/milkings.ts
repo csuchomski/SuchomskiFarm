@@ -32,10 +32,12 @@ export interface RealProductionRecord {
   produced_date: string;
   batch_id: number | null;
   note: string;
+  /** When she was milked (085). Null on records from before times were kept. */
+  milked_at?: string | null;
 }
 
 export const PRODUCTION_COLUMNS =
-  "id, animal_id, product_id, product_name, quantity, unit, produced_date, batch_id, note";
+  "id, animal_id, product_id, product_name, quantity, unit, produced_date, batch_id, note, milked_at";
 
 /** One cow's share of a milking. */
 export interface MilkingEntry {
@@ -63,10 +65,27 @@ export function totalOf(entries: MilkingEntry[]): number {
   return round3(enteredEntries(entries).reduce((s, e) => s + (Number.isFinite(e.quantity) ? e.quantity : 0), 0));
 }
 
-/** A reason the milking can't be saved, or null. */
-export function validateMilkings(entries: MilkingEntry[], todayIso: string, producedDate: string): string | null {
+/**
+ * A reason the milking can't be saved, or null.
+ *
+ * `time` and `nowTime` are "HH:MM" on the farm's clock. A time later than now
+ * is only the future on today's date; 9 pm on yesterday's is a catch-up.
+ */
+export function validateMilkings(
+  entries: MilkingEntry[],
+  todayIso: string,
+  producedDate: string,
+  time?: string,
+  nowTime?: string,
+): string | null {
   if (!producedDate) return "A date is required.";
   if (producedDate > todayIso) return "Can't record a milking in the future.";
+  if (time !== undefined) {
+    if (!/^\d{2}:\d{2}$/.test(time)) return "A time is required.";
+    if (nowTime !== undefined && producedDate === todayIso && time > nowTime) {
+      return "Can't record a milking in the future.";
+    }
+  }
 
   const filled = entries.filter((e) => e.quantity.trim() !== "");
   if (filled.length === 0) return "Enter a quantity for at least one animal.";
@@ -77,6 +96,51 @@ export function validateMilkings(entries: MilkingEntry[], todayIso: string, prod
     if (n < 0) return "A quantity can't be negative.";
   }
   return null;
+}
+
+/** The time on the wall right now, "HH:MM", for the time box. */
+export function nowTimeLocal(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
+/**
+ * The instant a day and a wall-clock time make, where the farmer is. A date
+ * and time with no zone are read as local by every browser; routing them
+ * through anything that assumes UTC would move an evening milking to the
+ * next morning.
+ */
+export function milkedAtIso(date: string, time: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const d = new Date(`${date}T${time}:00`);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** "6:30 PM" for a stored time; null for a record that has none. */
+export function milkingTimeLabel(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+/**
+ * One day's milkings in the order they happened: timed ones by their time,
+ * then the ones with no time (entered before times were kept) last.
+ */
+export function milkingsOnDay<T extends { produced_date: string; milked_at?: string | null }>(
+  records: T[],
+  date: string,
+): T[] {
+  return records
+    .filter((r) => r.produced_date === date)
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => {
+      const ta = a.r.milked_at ? Date.parse(a.r.milked_at) : Infinity;
+      const tb = b.r.milked_at ? Date.parse(b.r.milked_at) : Infinity;
+      return ta - tb || a.i - b.i;
+    })
+    .map(({ r }) => r);
 }
 
 /**
@@ -293,6 +357,9 @@ export async function recordMilkings(input: {
   producedDate: string;
   entries: { animalId: string; quantity: number }[];
   note?: string;
+  /** When she was milked, as an ISO instant; its local day is producedDate.
+   * Left out, the record has no time. */
+  milkedAt?: string;
 }): Promise<{ records: RealProductionRecord[]; batchId: number; batchQuantity: number }> {
   const { data, error } = await herdSchema().rpc("record_milkings", {
     p_farm_id: input.farmId,
@@ -300,6 +367,7 @@ export async function recordMilkings(input: {
     p_produced_date: input.producedDate,
     p_entries: input.entries.map((e) => ({ animal_id: e.animalId, quantity: e.quantity })),
     p_note: input.note ?? "",
+    ...(input.milkedAt ? { p_milked_at: input.milkedAt } : {}),
   });
   if (error) throw new Error(error.message);
 

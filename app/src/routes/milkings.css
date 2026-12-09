@@ -51,3 +51,9 @@
     padding: 12px 0;
   }
 }
+
+/* Back to following the clock after a time was picked. */
+.milking-now {
+  font-size: 13px;
+  min-height: 40px;
+}

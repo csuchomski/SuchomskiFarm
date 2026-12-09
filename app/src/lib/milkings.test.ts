@@ -4,6 +4,7 @@ import {
   enteredEntries,
   findMilkProduct,
   milkForLactation,
+  milkingsOnDay,
   peakOf,
   totalOf,
   unattributedBatches,
@@ -253,5 +254,38 @@ describe("byAnimal", () => {
 
   it("is empty for no records", () => {
     expect(byAnimal([])).toEqual([]);
+  });
+});
+
+describe("the time of a milking", () => {
+  const one: MilkingEntry[] = [{ animalId: "a", quantity: "1.5" }];
+
+  it("refuses a time later than now on today, but not on a day already gone", () => {
+    expect(validateMilkings(one, "2026-12-09", "2026-12-09", "18:30", "09:15")).toBe(
+      "Can't record a milking in the future.",
+    );
+    expect(validateMilkings(one, "2026-12-09", "2026-12-09", "06:10", "09:15")).toBeNull();
+    // Last night's milking, entered this morning.
+    expect(validateMilkings(one, "2026-12-09", "2026-12-08", "18:30", "09:15")).toBeNull();
+  });
+
+  it("needs a time when the page asks for one", () => {
+    expect(validateMilkings(one, "2026-12-09", "2026-12-08", "", "09:15")).toBe("A time is required.");
+    // Callers that don't deal in times are unaffected.
+    expect(validateMilkings(one, "2026-12-09", "2026-12-08")).toBeNull();
+  });
+
+  it("lists a day's milkings in the order they happened, untimed ones last", () => {
+    const rec = (id: string, produced_date: string, milked_at: string | null) => ({ id, produced_date, milked_at });
+    const day = milkingsOnDay(
+      [
+        rec("old", "2026-12-08", null),
+        rec("evening", "2026-12-08", "2026-12-09T00:30:00Z"),
+        rec("other-day", "2026-12-07", "2026-12-07T12:00:00Z"),
+        rec("morning", "2026-12-08", "2026-12-08T12:10:00Z"),
+      ],
+      "2026-12-08",
+    );
+    expect(day.map((r) => r.id)).toEqual(["morning", "evening", "old"]);
   });
 });

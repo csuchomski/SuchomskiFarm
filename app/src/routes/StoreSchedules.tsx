@@ -144,7 +144,7 @@ export default function StoreSchedules() {
     <OpsShell searchPlaceholder="A customer, a day…">
       <PageHeader
         eyebrow={business ? `${business.name} · store` : "Store"}
-        title="Schedules"
+        title="Weekly pickups"
         actions={
           <Button
             variant="filled"
@@ -270,7 +270,7 @@ export default function StoreSchedules() {
             <>
               <div className="section__head" style={{ margin: "32px 0 12px" }}>
                 <div className="serif" style={{ fontSize: 21 }}>
-                  Weekly pickups
+                  On the schedule
                 </div>
                 {cancelledCount > 0 && (
                   <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 13 }}>

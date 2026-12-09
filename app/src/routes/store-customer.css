@@ -134,3 +134,44 @@
   display: flex;
   gap: 8px;
 }
+
+/* ── weekly pickup ── */
+.customer-weekly {
+  margin-top: 32px;
+}
+
+.customer-weekly__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.customer-weekly__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+
+.customer-weekly__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.customer-weekly__note {
+  font-size: 13px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.customer-weekly__error {
+  font-size: 13px;
+  color: var(--red);
+  padding: 8px 0;
+}

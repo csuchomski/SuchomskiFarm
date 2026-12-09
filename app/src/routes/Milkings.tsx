@@ -8,6 +8,10 @@ import {
   enteredEntries,
   fetchMilkProduct,
   fetchProductionRecords,
+  milkedAtIso,
+  milkingTimeLabel,
+  milkingsOnDay,
+  nowTimeLocal,
   recordMilkings,
   totalOf,
   unattributedMilk,
@@ -76,6 +80,24 @@ export default function Milkings() {
       window.removeEventListener("focus", catchUp);
     };
   }, [pageDay]);
+  // When she was milked. Null means "now", and follows the clock, so a page
+  // left open still saves the time it's saved at; picking a time holds it —
+  // that's how a milking from last night gets entered this morning.
+  const [time, setTime] = useState<string | null>(null);
+  const [clock, setClock] = useState(nowTimeLocal);
+  useEffect(() => {
+    if (time !== null) return;
+    const tick = () => setClock(nowTimeLocal());
+    const id = window.setInterval(tick, 15_000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("focus", tick);
+    };
+  }, [time]);
+  const shownTime = time ?? clock;
   const [entries, setEntries] = useState<Record<string, string>>({});
   const [save, setSave] = useState<Save>({ state: "idle" });
 
@@ -117,12 +139,12 @@ export default function Milkings() {
   const noLactationsYet = lactations.length === 0;
 
   const sheet: MilkingEntry[] = milking.map((a) => ({ animalId: a.id, quantity: entries[a.id] ?? "" }));
-  const problem = validateMilkings(sheet, todayIso(), date);
+  const problem = validateMilkings(sheet, todayIso(), date, shownTime, nowTimeLocal());
   const total = totalOf(sheet);
 
   // Milk already recorded for the chosen day, so a second save is an
   // obvious addition rather than a silent duplicate.
-  const alreadyToday = records.filter((r) => r.produced_date === date);
+  const alreadyToday = milkingsOnDay(records, date);
   const alreadyTotal = Math.round(alreadyToday.reduce((s, r) => s + Number(r.quantity), 0) * 1000) / 1000;
 
   const orphans = unattributedMilk(records, lactations);
@@ -135,6 +157,10 @@ export default function Milkings() {
 
   const handleSave = async () => {
     if (!farmId || businessId === null || problem || !milkProduct) return;
+    // "Now" is read at the moment of saving, not when the box last showed it.
+    const at = time ?? nowTimeLocal();
+    const milkedAt = milkedAtIso(date, at);
+    if (!milkedAt) return;
     setSave({ state: "saving" });
     try {
       const { batchId, batchQuantity } = await recordMilkings({
@@ -145,12 +171,13 @@ export default function Milkings() {
         unit: milkProduct.unit,
         producedDate: date,
         entries: enteredEntries(sheet),
+        milkedAt,
       });
       setEntries({});
       await refresh();
       setSave({
         state: "saved",
-        note: `${total} ${milkProduct.name.toLowerCase()} into batch ${batchId}, now ${batchQuantity}.`,
+        note: `${total} ${milkProduct.name.toLowerCase()} milked ${milkingTimeLabel(milkedAt)} on ${date}, into batch ${batchId}, now ${batchQuantity}.`,
       });
     } catch (err) {
       setSave({ state: "error", message: err instanceof Error ? err.message : String(err) });
@@ -210,6 +237,28 @@ export default function Milkings() {
                 onChange={(e) => setDate(e.target.value)}
               />
             </label>
+            <label style={{ fontSize: 13 }}>
+              <div className="eyebrow">Time</div>
+              <input
+                className="milking-date"
+                type="time"
+                aria-label="Time"
+                value={shownTime}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </label>
+            {time !== null && (
+              <button
+                type="button"
+                className="link-button milking-now"
+                onClick={() => {
+                  setClock(nowTimeLocal());
+                  setTime(null);
+                }}
+              >
+                Now
+              </button>
+            )}
             {alreadyTotal > 0 && (
               <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>
                 {alreadyTotal} {unit} already recorded for this day — saving adds to it.
@@ -281,6 +330,39 @@ export default function Milkings() {
                 store sells.
               </p>
             </>
+          )}
+
+          {alreadyToday.length > 0 && (
+            <div style={{ paddingTop: 32 }}>
+              <div className="serif" style={{ fontSize: 21, marginBottom: 4 }}>
+                Already recorded on {date}
+              </div>
+              <p style={{ fontSize: 13, color: "var(--ink-muted)", marginBottom: 12 }}>
+                In the order they were milked. Entries from before times were kept show no time.
+              </p>
+              <GridRow cols={RECENT} mobileCols={RECENT_SM} as="header">
+                <span>Time</span>
+                <span>Animal</span>
+                <span className="text-right">{unit || "Qty"}</span>
+                <span className="text-right hide-sm">Batch</span>
+              </GridRow>
+              {alreadyToday.map((r) => {
+                const a = animals.find((x) => x.id === r.animal_id);
+                const at = milkingTimeLabel(r.milked_at);
+                return (
+                  <GridRow key={r.id} cols={RECENT} mobileCols={RECENT_SM} as="body">
+                    <span className="mono" style={{ fontSize: 13, color: at ? undefined : "var(--ink-faint)" }}>
+                      {at ?? "no time"}
+                    </span>
+                    <span>{a?.barn_name ?? (a ? `Tag ${a.ear_tag}` : "Unknown")}</span>
+                    <span className="mono text-right">{r.quantity}</span>
+                    <span className="mono text-right hide-sm" style={{ color: "var(--ink-muted)" }}>
+                      {r.batch_id ?? "—"}
+                    </span>
+                  </GridRow>
+                );
+              })}
+            </div>
           )}
 
           {orphans.length > 0 && (

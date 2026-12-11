@@ -168,6 +168,138 @@ export function recentMilkingDays<T extends { produced_date: string; milked_at?:
   });
 }
 
+// ─── history ───────────────────────────────────────────────────────────
+
+export type HistoryRange = "7d" | "14d" | "1m" | "3m" | "6m" | "all";
+
+export const HISTORY_RANGES: { key: HistoryRange; label: string }[] = [
+  { key: "7d", label: "7 days" },
+  { key: "14d", label: "14 days" },
+  { key: "1m", label: "1 month" },
+  { key: "3m", label: "3 months" },
+  { key: "6m", label: "6 months" },
+  { key: "all", label: "All time" },
+];
+
+const isoMinusDays = (iso: string, n: number) =>
+  new Date(Date.parse(`${iso}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The first day a range covers, ending today. Months are calendar months:
+ * a month back from 11 December starts on 12 November, so the range is a
+ * month long and today is in it. Null for all time.
+ */
+export function historyStart(range: HistoryRange, todayIso: string): string | null {
+  if (range === "all") return null;
+  if (range === "7d") return isoMinusDays(todayIso, 6);
+  if (range === "14d") return isoMinusDays(todayIso, 13);
+  const months = range === "1m" ? 1 : range === "3m" ? 3 : 6;
+  const d = new Date(`${todayIso}T00:00:00Z`);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - months);
+  // 31 May back a month is 30 April, not 1 May.
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return isoMinusDays(d.toISOString().slice(0, 10), -1);
+}
+
+export interface MilkingHistory<T> {
+  /** Newest first. */
+  days: MilkingDay<T>[];
+  total: number;
+  milkings: number;
+  /** Days with at least one milking. */
+  daysMilked: number;
+  /** Average over the days she was milked; null when there were none. */
+  perDay: number | null;
+  from: string | null;
+  to: string;
+}
+
+/**
+ * The milkings in a range, for one cow or one lactation if asked, grouped by
+ * day, newest first.
+ *
+ * A lactation is a cow between two dates, so choosing one narrows both: her
+ * milk only, from freshening to dry-off (or today), inside the range. Short
+ * ranges list the days with nothing on them too — catching up, the empty day
+ * is the one you're looking for. Over a month that would be a page of blanks,
+ * so longer ranges list only the days with milk.
+ */
+export function milkingHistory<
+  T extends { animal_id: string; produced_date: string; milked_at?: string | null; quantity: number },
+>(input: {
+  records: T[];
+  todayIso: string;
+  range: HistoryRange;
+  animalId?: string | null;
+  lactation?: Pick<RealLactation, "animal_id" | "fresh_date" | "dry_off_date"> | null;
+}): MilkingHistory<T> {
+  const { records, todayIso, range, lactation } = input;
+  const animalId = lactation?.animal_id ?? input.animalId ?? null;
+  let from = historyStart(range, todayIso);
+  let to = todayIso;
+  if (lactation) {
+    if (from === null || lactation.fresh_date > from) from = lactation.fresh_date;
+    if (lactation.dry_off_date !== null && lactation.dry_off_date < to) to = lactation.dry_off_date;
+  }
+
+  const chosen = records.filter(
+    (r) =>
+      (animalId === null || r.animal_id === animalId) &&
+      (from === null || r.produced_date >= from) &&
+      r.produced_date <= to,
+  );
+
+  const dates = new Set(chosen.map((r) => r.produced_date));
+  if ((range === "7d" || range === "14d") && from !== null) {
+    for (let d = to; d >= from; d = isoMinusDays(d, 1)) dates.add(d);
+  }
+
+  const days = [...dates]
+    .sort((a, b) => (a < b ? 1 : -1))
+    .map((date) => {
+      const onDay = milkingsOnDay(chosen, date);
+      return { date, records: onDay, total: round3(onDay.reduce((s, r) => s + Number(r.quantity), 0)) };
+    });
+  const total = round3(chosen.reduce((s, r) => s + Number(r.quantity), 0));
+  const daysMilked = days.filter((d) => d.records.length > 0).length;
+  return {
+    days,
+    total,
+    milkings: chosen.length,
+    daysMilked,
+    perDay: daysMilked ? round3(total / daysMilked) : null,
+    from,
+    to,
+  };
+}
+
+/** What a correction has to hold before it's sent. */
+export function validateMilkingEdit(input: {
+  animalId: string;
+  quantity: string;
+  date: string;
+  time: string;
+  todayIso: string;
+  nowTime: string;
+}): string | null {
+  if (!input.animalId) return "Pick the cow.";
+  const raw = input.quantity.trim();
+  if (raw === "") return "How much?";
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return "The quantity has to be a number.";
+  if (n <= 0) return "A milking needs a quantity above zero. To take it off, use Remove.";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return "A date is required.";
+  if (input.date > input.todayIso) return "Can't record a milking in the future.";
+  if (input.time !== "" && !/^\d{2}:\d{2}$/.test(input.time)) return "That time isn't complete.";
+  if (input.time !== "" && input.date === input.todayIso && input.time > input.nowTime) {
+    return "Can't record a milking in the future.";
+  }
+  return null;
+}
+
 /**
  * Milk recorded against a lactation: same cow, and produced between
  * freshening and dry-off. The dry-off day itself counts — she was milked
@@ -402,4 +534,40 @@ export async function recordMilkings(input: {
     batchId: Number(out.batch_id),
     batchQuantity: Number(out.batch_quantity),
   };
+}
+
+/**
+ * Correct a milking: which cow, how much, which day, what time, the note.
+ *
+ * herd.edit_milking (086) moves the milk with it: more milk goes into the
+ * day's batch, less comes out, another day moves it from one batch to the
+ * other. It refuses what the stock can't cover — milk already sold isn't
+ * there to take back.
+ */
+export async function editMilking(input: {
+  id: string;
+  animalId: string;
+  quantity: number;
+  producedDate: string;
+  /** ISO instant, or null for no time. */
+  milkedAt: string | null;
+  note: string;
+}): Promise<RealProductionRecord> {
+  const { data, error } = await herdSchema().rpc("edit_milking", {
+    p_id: input.id,
+    p_animal_id: input.animalId,
+    p_quantity: input.quantity,
+    p_produced_date: input.producedDate,
+    p_milked_at: input.milkedAt,
+    p_note: input.note,
+  });
+  if (error) throw new Error(error.message);
+  return data as RealProductionRecord;
+}
+
+/** Take a milking back: its milk comes out of stock, and the record is kept
+ * but marked deleted. Same rule as a correction about milk already sold. */
+export async function removeMilking(id: string): Promise<void> {
+  const { error } = await herdSchema().rpc("remove_milking", { p_id: id });
+  if (error) throw new Error(error.message);
 }

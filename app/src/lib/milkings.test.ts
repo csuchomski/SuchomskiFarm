@@ -5,6 +5,9 @@ import {
   findMilkProduct,
   milkForLactation,
   milkingsOnDay,
+  historyStart,
+  milkingHistory,
+  validateMilkingEdit,
   recentMilkingDays,
   peakOf,
   totalOf,
@@ -304,5 +307,82 @@ describe("recentMilkingDays", () => {
 
   it("crosses a month end", () => {
     expect(recentMilkingDays([], "2026-12-02", 3).map((d) => d.date)).toEqual(["2026-12-02", "2026-12-01", "2026-11-30"]);
+  });
+});
+
+describe("history ranges", () => {
+  it("counts back from today, months by the calendar", () => {
+    expect(historyStart("7d", "2026-12-11")).toBe("2026-12-05");
+    expect(historyStart("14d", "2026-12-11")).toBe("2026-11-28");
+    expect(historyStart("1m", "2026-12-11")).toBe("2026-11-12");
+    expect(historyStart("3m", "2026-12-11")).toBe("2026-09-12");
+    expect(historyStart("6m", "2026-12-11")).toBe("2026-06-12");
+    expect(historyStart("all", "2026-12-11")).toBeNull();
+  });
+
+  it("doesn't run past the end of a shorter month", () => {
+    // A month back from 31 March is the last of February, so it starts 1 March.
+    expect(historyStart("1m", "2026-03-31")).toBe("2026-03-01");
+    expect(historyStart("1m", "2026-01-15")).toBe("2025-12-16");
+  });
+});
+
+describe("milkingHistory", () => {
+  const rec = (id: string, animal_id: string, produced_date: string, quantity: number) => ({
+    id, animal_id, produced_date, quantity, milked_at: null,
+  });
+  const records = [
+    rec("a", "patience", "2026-12-11", 1.5),
+    rec("b", "patience", "2026-12-10", 1.2),
+    rec("c", "daisy", "2026-12-10", 2),
+    rec("d", "patience", "2026-11-20", 1.4),
+    rec("e", "patience", "2026-06-01", 3),
+  ];
+
+  it("lists every day of a short range, gaps included, and only milked days of a long one", () => {
+    const week = milkingHistory({ records, todayIso: "2026-12-11", range: "7d" });
+    expect(week.days).toHaveLength(7);
+    expect(week.days[0].date).toBe("2026-12-11");
+    expect(week.total).toBe(4.7);
+    const month = milkingHistory({ records, todayIso: "2026-12-11", range: "1m" });
+    expect(month.days.map((d) => d.date)).toEqual(["2026-12-11", "2026-12-10", "2026-11-20"]);
+    const all = milkingHistory({ records, todayIso: "2026-12-11", range: "all" });
+    expect(all.milkings).toBe(5);
+    expect(all.daysMilked).toBe(4);
+  });
+
+  it("narrows to one cow", () => {
+    const h = milkingHistory({ records, todayIso: "2026-12-11", range: "all", animalId: "daisy" });
+    expect(h.milkings).toBe(1);
+    expect(h.total).toBe(2);
+  });
+
+  it("narrows to a lactation: her milk, between freshening and dry-off", () => {
+    const lactation = { animal_id: "patience", fresh_date: "2026-11-15", dry_off_date: "2026-12-10" };
+    const h = milkingHistory({ records, todayIso: "2026-12-11", range: "all", lactation });
+    expect(h.days.map((d) => d.date)).toEqual(["2026-12-10", "2026-11-20"]);
+    expect(h.total).toBe(2.6);
+    expect(h.perDay).toBe(1.3);
+    // Inside a range too: the last week of it.
+    const week = milkingHistory({ records, todayIso: "2026-12-11", range: "7d", lactation });
+    expect(week.days[0].date).toBe("2026-12-10");
+    expect(week.days[week.days.length - 1].date).toBe("2026-12-05");
+  });
+});
+
+describe("validateMilkingEdit", () => {
+  const ok = { animalId: "p", quantity: "1.4", date: "2026-12-10", time: "18:30", todayIso: "2026-12-11", nowTime: "09:00" };
+  it("accepts a correction, with or without a time", () => {
+    expect(validateMilkingEdit(ok)).toBeNull();
+    expect(validateMilkingEdit({ ...ok, time: "" })).toBeNull();
+  });
+  it("points at Remove rather than taking zero", () => {
+    expect(validateMilkingEdit({ ...ok, quantity: "0" })).toMatch(/use Remove/);
+  });
+  it("refuses the future, and a half-typed amount", () => {
+    expect(validateMilkingEdit({ ...ok, date: "2026-12-12" })).toBe("Can't record a milking in the future.");
+    expect(validateMilkingEdit({ ...ok, date: "2026-12-11", time: "18:30" })).toBe("Can't record a milking in the future.");
+    expect(validateMilkingEdit({ ...ok, quantity: "" })).toBe("How much?");
+    expect(validateMilkingEdit({ ...ok, animalId: "" })).toBe("Pick the cow.");
   });
 });

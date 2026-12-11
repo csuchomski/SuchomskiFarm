@@ -12,7 +12,6 @@ import {
   milkingTimeLabel,
   milkingsOnDay,
   nowTimeLocal,
-  recentMilkingDays,
   recordMilkings,
   totalOf,
   unattributedMilk,
@@ -23,6 +22,7 @@ import {
 } from "../lib/milkings";
 import { useWorkspace } from "../lib/workspace";
 import "./milkings.css";
+import { MilkingHistory } from "../components/herd/MilkingHistory";
 import { todayLocal } from "../lib/local-time";
 
 /**
@@ -53,16 +53,6 @@ const COLS_SM = "44px 1fr 96px";
 
 const RECENT = "90px 1fr 110px 86px";
 
-/** "Today · Fri, Dec 11", "Yesterday · Thu, Dec 10", "Tue, Dec 8". */
-function recentDayLabel(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  const label = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const today = todayLocal();
-  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  if (iso === today) return `Today · ${label}`;
-  if (iso === yesterday) return `Yesterday · ${label}`;
-  return label;
-}
 const RECENT_SM = "76px 1fr 74px";
 
 export default function Milkings() {
@@ -157,8 +147,6 @@ export default function Milkings() {
   // Milk already recorded for the chosen day, so a second save is an
   // obvious addition rather than a silent duplicate.
   const alreadyToday = milkingsOnDay(records, date);
-  // The last week, today first, for catching up: what's in, and the gaps.
-  const recent = recentMilkingDays(records, todayIso());
   const alreadyTotal = Math.round(alreadyToday.reduce((s, r) => s + Number(r.quantity), 0) * 1000) / 1000;
 
   const orphans = unattributedMilk(records, lactations);
@@ -347,50 +335,18 @@ export default function Milkings() {
           )}
 
           {milkProduct !== null && (
-            <section className="milking-recent" aria-label="Last 7 days">
-              <div className="serif" style={{ fontSize: 21, marginBottom: 4 }}>
-                Last 7 days
-              </div>
-              <p style={{ fontSize: 13, color: "var(--ink-muted)", marginBottom: 12 }}>
-                What's already recorded, newest first, so a late entry doesn't go in twice. Tap a day to enter for
-                it. Entries from before times were kept show no time.
-              </p>
-              {recent.map((d) => (
-                <div className="milking-day" key={d.date}>
-                  <button
-                    type="button"
-                    className={`milking-day__head ${d.date === date ? "milking-day__head--current" : ""}`}
-                    aria-pressed={d.date === date}
-                    onClick={() => setDate(d.date)}
-                  >
-                    <span>{recentDayLabel(d.date)}</span>
-                    <span className="mono" style={{ color: d.records.length ? undefined : "var(--ochre)" }}>
-                      {d.records.length
-                        ? `${d.total} ${unit} · ${d.records.length} milking${d.records.length === 1 ? "" : "s"}`
-                        : "nothing recorded"}
-                    </span>
-                  </button>
-                  {d.records.map((r) => {
-                    const a = animals.find((x) => x.id === r.animal_id);
-                    const at = milkingTimeLabel(r.milked_at);
-                    return (
-                      <GridRow key={r.id} cols={RECENT} mobileCols={RECENT_SM} as="body">
-                        <span className="mono" style={{ fontSize: 13, color: at ? undefined : "var(--ink-faint)" }}>
-                          {at ?? "no time"}
-                        </span>
-                        <span>{a?.barn_name ?? (a ? `Tag ${a.ear_tag}` : "Unknown")}</span>
-                        <span className="mono text-right">
-                          {r.quantity} {unit}
-                        </span>
-                        <span className="mono text-right hide-sm" style={{ color: "var(--ink-muted)" }}>
-                          batch {r.batch_id ?? "—"}
-                        </span>
-                      </GridRow>
-                    );
-                  })}
-                </div>
-              ))}
-            </section>
+            <MilkingHistory
+              records={records}
+              animals={animals}
+              lactations={lactations}
+              unit={unit}
+              currentDate={date}
+              onPickDay={setDate}
+              onChanged={async (note) => {
+                await refresh();
+                setSave({ state: "saved", note });
+              }}
+            />
           )}
 
           {orphans.length > 0 && (

@@ -29,8 +29,11 @@ import "../../routes/store-orders.css";
  * the cow and the day.
  */
 
-const COLS = "84px 1fr 100px 64px";
-const COLS_SM = "64px 1fr 76px 52px";
+// Time · cow · amount · note · actions. The same tracks in both modes, so a
+// value and the field that edits it sit in the same place. On a phone the
+// note column folds under the cow.
+const COLS = "112px minmax(110px, 1fr) 84px minmax(120px, 1.3fr) 156px";
+const COLS_SM = "70px minmax(0, 1fr) 68px 36px";
 
 const cowName = (a: RealAnimal | undefined) => (a ? (a.barn_name?.trim() || `Tag ${a.ear_tag}`) : "Unknown");
 
@@ -242,6 +245,16 @@ export function MilkingHistory({
             } day${history.daysMilked === 1 ? "" : "s"} · ${history.perDay} ${unit} a day`}
       </p>
 
+      {history.days.length > 0 && (
+        <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
+          <span>Time</span>
+          <span>Cow</span>
+          <span className="text-right">{unit || "Amount"}</span>
+          <span className="hide-sm">Note</span>
+          <span />
+        </GridRow>
+      )}
+
       {history.days.map((d) => (
         <div className="milking-day" key={d.date}>
           <button
@@ -260,79 +273,94 @@ export function MilkingHistory({
           {d.records.map((r) => {
             const at = milkingTimeLabel(r.milked_at);
             const name = cowName(byId.get(r.animal_id));
-            if (editing === r.id) {
-              return (
-                <div className="milking-edit" key={r.id}>
-                  <div className="eyebrow" style={{ marginBottom: 8 }}>
-                    Correcting {name}'s milking
-                  </div>
-                  <div className="order-form__fields">
-                    <label style={{ fontSize: 13 }}>
-                      <div className="eyebrow">Cow</div>
-                      <select
-                        className="order-select"
-                        value={draft.animalId}
-                        onChange={(e) => setDraft((x) => ({ ...x, animalId: e.target.value }))}
-                      >
+            const isEditing = editing === r.id;
+            const set = (k: keyof Draft) => (e: { target: { value: string } }) =>
+              setDraft((x) => ({ ...x, [k]: e.target.value }));
+            const noteField = (className: string) => (
+              <input
+                className={`milking-cell-input ${className}`}
+                aria-label="Note"
+                placeholder="Note"
+                value={draft.note}
+                onChange={set("note")}
+              />
+            );
+            return (
+              <div key={r.id} className={isEditing ? "milking-row milking-row--editing" : "milking-row"}>
+                <GridRow cols={COLS} mobileCols={COLS_SM} as="body">
+                  {/* time (and, editing, the day it's filed under) */}
+                  {isEditing ? (
+                    <span className="milking-cell-stack">
+                      <input
+                        className="milking-cell-input mono"
+                        type="time"
+                        aria-label="Time"
+                        value={draft.time}
+                        onChange={set("time")}
+                      />
+                      <input
+                        className="milking-cell-input mono"
+                        type="date"
+                        aria-label="Day"
+                        max={today}
+                        value={draft.date}
+                        onChange={set("date")}
+                      />
+                    </span>
+                  ) : (
+                    <span className="mono" style={{ fontSize: 13, color: at ? undefined : "var(--ink-faint)" }}>
+                      {at ?? "no time"}
+                    </span>
+                  )}
+
+                  {/* cow, with the note under it on a phone */}
+                  {isEditing ? (
+                    <span className="milking-cell-stack">
+                      <select className="milking-cell-input" aria-label="Cow" value={draft.animalId} onChange={set("animalId")}>
                         {cows.map((a) => (
                           <option key={a.id} value={a.id}>
                             {cowName(a)}
                           </option>
                         ))}
                       </select>
-                    </label>
-                    <label style={{ fontSize: 13 }}>
-                      <div className="eyebrow">Amount ({unit})</div>
-                      <input
-                        className="order-select mono"
-                        type="number"
-                        min="0"
-                        step="0.05"
-                        inputMode="decimal"
-                        value={draft.quantity}
-                        onChange={(e) => setDraft((x) => ({ ...x, quantity: e.target.value }))}
-                      />
-                    </label>
-                    <label style={{ fontSize: 13 }}>
-                      <div className="eyebrow">Day</div>
-                      <input
-                        className="order-select mono"
-                        type="date"
-                        max={today}
-                        value={draft.date}
-                        onChange={(e) => setDraft((x) => ({ ...x, date: e.target.value }))}
-                      />
-                    </label>
-                    <label style={{ fontSize: 13 }}>
-                      <div className="eyebrow">Time (optional)</div>
-                      <input
-                        className="order-select mono"
-                        type="time"
-                        value={draft.time}
-                        onChange={(e) => setDraft((x) => ({ ...x, time: e.target.value }))}
-                      />
-                    </label>
-                    <label style={{ fontSize: 13, gridColumn: "1 / -1" }}>
-                      <div className="eyebrow">Note</div>
-                      <input
-                        className="order-select"
-                        value={draft.note}
-                        onChange={(e) => setDraft((x) => ({ ...x, note: e.target.value }))}
-                      />
-                    </label>
-                  </div>
-                  <div className="milking-edit__actions">
-                    <Button variant="filled" size="sm" disabled={busy || problem !== null} onClick={() => void save(r)}>
-                      {busy && !confirmRemove ? "Saving…" : "Save"}
-                    </Button>
-                    <Button size="sm" disabled={busy} onClick={close}>
-                      Cancel
-                    </Button>
-                    {problem && <span className="milking-edit__problem">{problem}</span>}
-                    <span className="milking-edit__remove">
+                      {noteField("show-sm")}
+                    </span>
+                  ) : (
+                    <span style={{ minWidth: 0 }}>
+                      {name}
+                      {r.note && <span className="milking-row__note show-sm">{r.note}</span>}
+                    </span>
+                  )}
+
+                  {/* amount */}
+                  {isEditing ? (
+                    <input
+                      className="milking-cell-input mono text-right"
+                      type="number"
+                      min="0"
+                      step="0.05"
+                      inputMode="decimal"
+                      aria-label={`Amount (${unit})`}
+                      value={draft.quantity}
+                      onChange={set("quantity")}
+                    />
+                  ) : (
+                    // The unit is in the column heading.
+                    <span className="mono text-right">{r.quantity}</span>
+                  )}
+
+                  {/* note */}
+                  {isEditing ? (
+                    noteField("hide-sm")
+                  ) : (
+                    <span className="hide-sm milking-row__note">{r.note}</span>
+                  )}
+
+                  {/* actions */}
+                  {isEditing ? (
+                    <span className="milking-cell-actions">
                       {confirmRemove ? (
                         <>
-                          <span className="milking-edit__problem">Take it off, and out of stock?</span>
                           <Button variant="filled" size="sm" disabled={busy} onClick={() => void remove(r)}>
                             {busy ? "Removing…" : "Yes, remove"}
                           </Button>
@@ -341,39 +369,43 @@ export function MilkingHistory({
                           </Button>
                         </>
                       ) : (
-                        <Button size="sm" disabled={busy} onClick={() => setConfirmRemove(true)}>
-                          Remove
-                        </Button>
+                        <>
+                          <Button variant="filled" size="sm" disabled={busy || problem !== null} onClick={() => void save(r)}>
+                            {busy ? "Saving…" : "Save"}
+                          </Button>
+                          <Button size="sm" disabled={busy} onClick={close}>
+                            Cancel
+                          </Button>
+                          <button
+                            type="button"
+                            className="link-button milking-cell-remove"
+                            disabled={busy}
+                            onClick={() => setConfirmRemove(true)}
+                          >
+                            Remove
+                          </button>
+                        </>
                       )}
                     </span>
-                  </div>
-                  {error && <p className="milking-edit__error">{error}</p>}
-                </div>
-              );
-            }
-            return (
-              <GridRow key={r.id} cols={COLS} mobileCols={COLS_SM} as="body">
-                <span className="mono" style={{ fontSize: 13, color: at ? undefined : "var(--ink-faint)" }}>
-                  {at ?? "no time"}
-                </span>
-                <span style={{ minWidth: 0 }}>
-                  {name}
-                  {r.note && <span className="milking-row__note">{r.note}</span>}
-                </span>
-                <span className="mono text-right">
-                  {r.quantity} {unit}
-                </span>
-                <span className="text-right">
-                  <button
-                    type="button"
-                    className="link-button"
-                    aria-label={`Edit ${name}'s ${r.quantity} ${unit} on ${r.produced_date}${at ? ` at ${at}` : ""}`}
-                    onClick={() => open(r)}
-                  >
-                    Edit
-                  </button>
-                </span>
-              </GridRow>
+                  ) : (
+                    <span className="text-right">
+                      <button
+                        type="button"
+                        className="link-button"
+                        aria-label={`Edit ${name}'s ${r.quantity} ${unit} on ${r.produced_date}${at ? ` at ${at}` : ""}`}
+                        onClick={() => open(r)}
+                      >
+                        Edit
+                      </button>
+                    </span>
+                  )}
+                </GridRow>
+                {isEditing && (confirmRemove || problem || error) && (
+                  <p className={error ? "milking-row__error" : "milking-row__hint"}>
+                    {error ?? (confirmRemove ? "Take this milking off, and its milk out of stock?" : problem)}
+                  </p>
+                )}
+              </div>
             );
           })}
         </div>

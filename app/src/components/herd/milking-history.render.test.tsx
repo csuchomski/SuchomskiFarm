@@ -128,13 +128,29 @@ describe("Which cow, which lactation", () => {
 
 describe("Correcting a milking", () => {
   const openPatience = () => fireEvent.click(screen.getByRole("button", { name: /Edit Patience's 1.2 gallon on 2026-12-10 at 6:15 AM/ }));
+  // The row being corrected: the same row, its cells now fields.
+  const editingRow = () => document.querySelector(".milking-row--editing") as HTMLElement;
+  // The note has a field in its own column and, for phones, one under the
+  // cow; they hold the same value.
+  const field = (label: string) =>
+    within(editingRow()).getAllByLabelText(label, { exact: false })[0] as HTMLInputElement;
 
-  it("opens in place with what was recorded", async () => {
+  it("opens in place, each field in the cell its value was in", async () => {
     await mount();
-    expect(screen.getByText("kicked the bucket")).toBeTruthy();
+    expect(screen.getAllByText("kicked the bucket").length).toBeGreaterThan(0);
+    const row = screen.getByRole("button", { name: /Edit Patience's 1.2 gallon/ }).closest(".milking-row") as HTMLElement;
+    const cellsBefore = row.querySelector(".grid-row")!.children.length;
     openPatience();
-    const panel = screen.getByText("Correcting Patience's milking").closest(".milking-edit") as HTMLElement;
-    const field = (label: string) => within(panel).getByLabelText(label, { exact: false }) as HTMLInputElement;
+    // Same row element, same number of cells: nothing moved to a panel.
+    expect(editingRow()).toBe(row);
+    expect(row.querySelector(".grid-row")!.children.length).toBe(cellsBefore);
+    const cells = [...row.querySelector(".grid-row")!.children];
+    expect(within(cells[0] as HTMLElement).getByLabelText("Time")).toBeTruthy();
+    expect(within(cells[1] as HTMLElement).getByLabelText("Cow")).toBeTruthy();
+    // The amount and note fields are the cells themselves.
+    expect(cells[2].getAttribute("aria-label")).toBe("Amount (gallon)");
+    expect(cells[3].getAttribute("aria-label")).toBe("Note");
+    expect(within(cells[4] as HTMLElement).getByRole("button", { name: "Save" })).toBeTruthy();
     expect(field("Cow").value).toBe("patience");
     expect(field("Amount").value).toBe("1.2");
     expect(field("Day").value).toBe("2026-12-10");
@@ -145,16 +161,14 @@ describe("Correcting a milking", () => {
   it("saves every field: cow, amount, day, time, note", async () => {
     await mount();
     openPatience();
-    const panel = screen.getByText("Correcting Patience's milking").closest(".milking-edit") as HTMLElement;
-    const set = (label: string, value: string) =>
-      fireEvent.change(within(panel).getByLabelText(label, { exact: false }), { target: { value } });
+    const set = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
     set("Cow", "daisy");
     set("Amount", "1.0");
     set("Day", "2026-12-09");
     set("Time", "18:30");
     set("Note", "");
     await act(async () => {
-      fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+      fireEvent.click(within(editingRow()).getByRole("button", { name: "Save" }));
     });
     expect(editMilking).toHaveBeenCalledWith({
       id: "r1",
@@ -166,16 +180,15 @@ describe("Correcting a milking", () => {
       note: "",
     });
     expect(onChanged).toHaveBeenCalledWith("Corrected Daisy's milking: 1 gallon on 2026-12-09 at 6:30 PM.");
-    expect(screen.queryByText("Correcting Patience's milking")).toBeNull();
+    expect(editingRow()).toBeNull();
   });
 
   it("clears the time when the box is emptied", async () => {
     await mount();
     openPatience();
-    const panel = screen.getByText("Correcting Patience's milking").closest(".milking-edit") as HTMLElement;
-    fireEvent.change(within(panel).getByLabelText("Time", { exact: false }), { target: { value: "" } });
+    fireEvent.change(field("Time"), { target: { value: "" } });
     await act(async () => {
-      fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+      fireEvent.click(within(editingRow()).getByRole("button", { name: "Save" }));
     });
     expect(editMilking.mock.calls[0][0].milkedAt).toBeNull();
   });
@@ -183,34 +196,31 @@ describe("Correcting a milking", () => {
   it("won't save zero, and says why", async () => {
     await mount();
     openPatience();
-    const panel = screen.getByText("Correcting Patience's milking").closest(".milking-edit") as HTMLElement;
-    fireEvent.change(within(panel).getByLabelText("Amount", { exact: false }), { target: { value: "0" } });
-    expect(within(panel).getByText(/use Remove/)).toBeTruthy();
-    expect((within(panel).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(field("Amount"), { target: { value: "0" } });
+    expect(within(editingRow()).getByText(/use Remove/)).toBeTruthy();
+    expect((within(editingRow()).getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows the database's reason when stock can't cover it, and stays open", async () => {
     editThrows = "The milk from Dec 1 has all been sold, so there's none left to take back.";
     await mount();
     openPatience();
-    const panel = screen.getByText("Correcting Patience's milking").closest(".milking-edit") as HTMLElement;
-    fireEvent.change(within(panel).getByLabelText("Amount", { exact: false }), { target: { value: "1" } });
+    fireEvent.change(field("Amount"), { target: { value: "1" } });
     await act(async () => {
-      fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+      fireEvent.click(within(editingRow()).getByRole("button", { name: "Save" }));
     });
-    expect(screen.getByText(/all been sold/)).toBeTruthy();
-    expect(screen.getByText("Correcting Patience's milking")).toBeTruthy();
+    expect(within(editingRow()).getByText(/all been sold/)).toBeTruthy();
     expect(onChanged).not.toHaveBeenCalled();
   });
 
   it("removes only after asking", async () => {
     await mount();
     openPatience();
-    const panel = screen.getByText("Correcting Patience's milking").closest(".milking-edit") as HTMLElement;
-    fireEvent.click(within(panel).getByRole("button", { name: "Remove" }));
+    fireEvent.click(within(editingRow()).getByRole("button", { name: "Remove" }));
     expect(removeMilking).not.toHaveBeenCalled();
+    expect(within(editingRow()).getByText("Take this milking off, and its milk out of stock?")).toBeTruthy();
     await act(async () => {
-      fireEvent.click(within(panel).getByRole("button", { name: "Yes, remove" }));
+      fireEvent.click(within(editingRow()).getByRole("button", { name: "Yes, remove" }));
     });
     expect(removeMilking).toHaveBeenCalledWith("r1");
     expect(onChanged).toHaveBeenCalledWith("Removed Patience's 1.2 gallon from 2026-12-10, and took it out of stock.");

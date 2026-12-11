@@ -57,3 +57,42 @@
   font-size: 13px;
   min-height: 40px;
 }
+
+/* ── the last week, for catching up ── */
+.milking-recent {
+  padding-top: 32px;
+}
+
+.milking-day {
+  margin-bottom: 10px;
+}
+
+.milking-day__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: var(--paper-tint);
+  color: var(--ink);
+  font: 500 14px/1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.milking-day__head:hover {
+  border-left-color: var(--hairline);
+}
+
+/* The day the sheet above is set to. */
+.milking-day__head--current {
+  border-left-color: var(--herd-green);
+}
+
+.milking-day__head:focus-visible {
+  outline: 2px solid var(--herd-green);
+  outline-offset: 1px;
+}

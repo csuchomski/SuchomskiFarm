@@ -143,6 +143,31 @@ export function milkingsOnDay<T extends { produced_date: string; milked_at?: str
     .map(({ r }) => r);
 }
 
+export interface MilkingDay<T> {
+  date: string;
+  /** That day's milkings, in the order they happened. */
+  records: T[];
+  total: number;
+}
+
+/**
+ * The last `days` days, today first, each with what was recorded on it, and
+ * the days with nothing included: when catching up, the empty day is the one
+ * you're looking for.
+ */
+export function recentMilkingDays<T extends { produced_date: string; milked_at?: string | null; quantity: number }>(
+  records: T[],
+  todayIso: string,
+  days = 7,
+): MilkingDay<T>[] {
+  const start = Date.parse(`${todayIso}T00:00:00Z`);
+  return Array.from({ length: days }, (_, i) => {
+    const date = new Date(start - i * 86_400_000).toISOString().slice(0, 10);
+    const onDay = milkingsOnDay(records, date);
+    return { date, records: onDay, total: round3(onDay.reduce((s, r) => s + Number(r.quantity), 0)) };
+  });
+}
+
 /**
  * Milk recorded against a lactation: same cow, and produced between
  * freshening and dry-off. The dry-off day itself counts — she was milked

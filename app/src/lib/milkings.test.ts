@@ -5,6 +5,7 @@ import {
   findMilkProduct,
   milkForLactation,
   milkingsOnDay,
+  recentMilkingDays,
   peakOf,
   totalOf,
   unattributedBatches,
@@ -287,5 +288,21 @@ describe("the time of a milking", () => {
       "2026-12-08",
     );
     expect(day.map((r) => r.id)).toEqual(["morning", "evening", "old"]);
+  });
+});
+
+describe("recentMilkingDays", () => {
+  it("gives seven days ending today, empty ones included, with each day's total", () => {
+    const r = (produced_date: string, quantity: number) => ({ produced_date, quantity, milked_at: null });
+    const days = recentMilkingDays([r("2026-12-11", 1.5), r("2026-12-09", 1.4), r("2026-12-09", 1.45), r("2026-12-04", 9)], "2026-12-11");
+    expect(days.map((d) => d.date)).toEqual([
+      "2026-12-11", "2026-12-10", "2026-12-09", "2026-12-08", "2026-12-07", "2026-12-06", "2026-12-05",
+    ]);
+    expect(days.map((d) => d.total)).toEqual([1.5, 0, 2.85, 0, 0, 0, 0]);
+    expect(days[2].records).toHaveLength(2);
+  });
+
+  it("crosses a month end", () => {
+    expect(recentMilkingDays([], "2026-12-02", 3).map((d) => d.date)).toEqual(["2026-12-02", "2026-12-01", "2026-11-30"]);
   });
 });

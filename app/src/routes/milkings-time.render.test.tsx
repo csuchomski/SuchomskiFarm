@@ -125,18 +125,40 @@ describe("The milking time", () => {
     expect(recordMilkings.mock.calls[0][0].milkedAt).toBe("2026-12-09T15:27:00.000Z");
   });
 
-  it("lists the day's milkings with their times, in order", async () => {
+  it("shows the last week, newest first, gaps included, each day in the order milked", async () => {
+    const rec = (id: string, produced_date: string, quantity: number, milked_at: string | null) => ({
+      id, animal_id: "cow-1", product_id: 1, product_name: "Milk", quantity, unit: "gallon", produced_date, batch_id: 7, note: "", milked_at,
+    });
     records = [
-      { id: "r1", animal_id: "cow-1", product_id: 1, product_name: "Milk", quantity: 1.5, unit: "gallon", produced_date: "2026-12-08", batch_id: 7, note: "", milked_at: "2026-12-09T00:30:00Z" },
-      { id: "r2", animal_id: "cow-1", product_id: 1, product_name: "Milk", quantity: 1.4, unit: "gallon", produced_date: "2026-12-08", batch_id: 7, note: "", milked_at: "2026-12-08T12:10:00Z" },
-      { id: "r3", animal_id: "cow-1", product_id: 1, product_name: "Milk", quantity: 1.5, unit: "gallon", produced_date: "2026-12-07", batch_id: 6, note: "", milked_at: null },
+      rec("r1", "2026-12-08", 1.5, "2026-12-09T00:30:00Z"),
+      rec("r2", "2026-12-08", 1.4, "2026-12-08T12:10:00Z"),
+      rec("r3", "2026-12-07", 1.5, null),
+      // Eight days back: outside the week.
+      rec("r4", "2026-12-01", 1.5, null),
     ];
     await mount();
-    fireEvent.change(dateBox(), { target: { value: "2026-12-08" } });
-    expect(screen.getByText("Already recorded on 2026-12-08")).toBeTruthy();
-    const times = [...document.querySelectorAll(".mono")].map((n) => n.textContent).filter((t) => /M$/.test(t ?? ""));
+    const days = [...document.querySelectorAll(".milking-day__head")].map((b) => b.textContent);
+    expect(days).toEqual([
+      "Today · Wed, Dec 9nothing recorded",
+      "Yesterday · Tue, Dec 82.9 gallon · 2 milkings",
+      "Mon, Dec 71.5 gallon · 1 milking",
+      "Sun, Dec 6nothing recorded",
+      "Sat, Dec 5nothing recorded",
+      "Fri, Dec 4nothing recorded",
+      "Thu, Dec 3nothing recorded",
+    ]);
+    const dec8 = document.querySelectorAll(".milking-day")[1];
+    const times = [...dec8.querySelectorAll(".mono")].map((n) => n.textContent).filter((t) => /M$/.test(t ?? ""));
     expect(times).toEqual(["6:10 AM", "6:30 PM"]);
-    fireEvent.change(dateBox(), { target: { value: "2026-12-07" } });
-    expect(screen.getByText("no time")).toBeTruthy();
+    expect(document.querySelectorAll(".milking-day")[2].textContent).toContain("no time");
+  });
+
+  it("sets the date to a day when it's tapped", async () => {
+    await mount();
+    const yesterday = screen.getByRole("button", { name: /Yesterday · Tue, Dec 8/ });
+    expect(yesterday.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(yesterday);
+    expect(dateBox().value).toBe("2026-12-08");
+    expect(yesterday.getAttribute("aria-pressed")).toBe("true");
   });
 });

@@ -158,37 +158,91 @@
   overflow-wrap: anywhere;
 }
 
-/* A milking opened for correction, in place of its row. */
-.milking-edit {
-  margin: 6px 0 12px;
-  padding: 12px;
+/* A milking being corrected: the same row, each value now its own field in
+   the cell it was shown in. */
+.milking-row--editing {
+  background: var(--paper-tint);
+  box-shadow: inset 3px 0 0 var(--herd-green);
+}
+
+.milking-cell-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 6px;
   border: 1px solid var(--hairline);
-  border-left: 3px solid var(--herd-green);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
 }
 
-.milking-edit__actions {
+.milking-cell-input:focus-visible {
+  outline: 2px solid var(--herd-green);
+  outline-offset: 0;
+}
+
+.milking-cell-stack {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 12px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
-.milking-edit__remove {
+.milking-cell-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
-  margin-left: auto;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px 6px;
 }
 
-.milking-edit__problem {
+/* Two classes deep: the app-wide .link-button colour would otherwise win. */
+.milking-cell-actions .milking-cell-remove {
+  flex-basis: 100%;
+  text-align: right;
   font-size: 13px;
+  color: var(--red);
+  background: none;
+  border: 0;
+  padding: 2px 0 0;
+  cursor: pointer;
+}
+
+.milking-row__hint,
+.milking-row__error {
+  font-size: 13px;
+  padding: 0 10px 10px;
+  text-align: right;
+}
+
+.milking-row__hint {
   color: var(--ink-muted);
 }
 
-.milking-edit__error {
-  font-size: 13px;
+.milking-row__error {
   color: var(--red);
-  margin-top: 8px;
+}
+
+/* On a phone four narrow columns can't hold a time picker or a cow's name,
+   so a row being corrected spreads over two: time and day, cow and note,
+   amount, then the buttons — the same order, each wide enough to use.
+   Phones zoom into anything under 16px when it's focused. */
+@media (max-width: 640px) {
+  .milking-row--editing .grid-row {
+    grid-template-columns: 1fr 1fr;
+    row-gap: 8px;
+  }
+
+  .milking-cell-input {
+    font-size: 16px;
+  }
+
+  .milking-cell-actions {
+    justify-content: flex-start;
+  }
+
+  .milking-cell-actions .milking-cell-remove {
+    text-align: left;
+  }
 }

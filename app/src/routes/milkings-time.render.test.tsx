@@ -161,4 +161,20 @@ describe("The milking time", () => {
     expect(dateBox().value).toBe("2026-12-08");
     expect(yesterday.getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("has Record under the amounts, not up in the page header", async () => {
+    await mount();
+    const box = screen.getByLabelText("Quantity from Patience");
+    const button = recordButton();
+    expect(button.closest(".page-header")).toBeNull();
+    expect(box.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // What it says comes up next to it.
+    fireEvent.change(box, { target: { value: "1.25" } });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    const saved = await screen.findByRole("status");
+    expect(saved.textContent).toMatch(/^Saved — 1.25 milk milked/);
+    expect(button.compareDocumentPosition(saved) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

@@ -246,3 +246,24 @@
     text-align: left;
   }
 }
+
+/* Record, under the amounts. */
+.milking-record {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+}
+
+.milking-record__hint {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 640px) {
+  /* Full width on a phone: the one thing to press after typing. */
+  .milking-record .btn {
+    width: 100%;
+  }
+}

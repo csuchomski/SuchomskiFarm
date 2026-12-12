@@ -198,11 +198,6 @@ export default function Milkings() {
       <PageHeader
         eyebrow={business ? `${business.name} · herd` : "Herd"}
         title="Milkings"
-        actions={
-          <Button variant="filled" disabled={!canSave} onClick={() => void handleSave()}>
-            {save.state === "saving" ? "Saving…" : `Record ${total || ""} ${total ? unit : "milking"}`.trim()}
-          </Button>
-        }
       />
 
       {load.state === "loading" && (
@@ -220,13 +215,6 @@ export default function Milkings() {
             <StatTile value={alreadyTotal || "—"} label={`Already on ${date}`} />
             <StatTile value={records.length} label="Milkings on record" />
           </div>
-
-          {save.state === "error" && (
-            <p style={{ fontSize: 13, color: "var(--red)", padding: "12px 0" }}>{save.message}</p>
-          )}
-          {save.state === "saved" && (
-            <p style={{ fontSize: 13, color: "var(--herd-green)", padding: "12px 0" }}>Saved — {save.note}</p>
-          )}
 
           <div className="milking-controls">
             <label style={{ fontSize: 13 }}>
@@ -324,14 +312,37 @@ export default function Milkings() {
                 );
               })}
 
-              {problem && (
-                <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 12 }}>{problem}</p>
+              {/* Under the boxes, where the thumb already is after typing
+                  the last amount — not back at the top of the page. */}
+              <div className="milking-record">
+                <Button variant="filled" disabled={!canSave} onClick={() => void handleSave()}>
+                  {save.state === "saving" ? "Saving…" : `Record ${total || ""} ${total ? unit : "milking"}`.trim()}
+                </Button>
+                {problem && <span className="milking-record__hint">{problem}</span>}
+              </div>
+              {save.state === "error" && (
+                <p role="alert" style={{ fontSize: 13, color: "var(--red)", paddingTop: 8 }}>
+                  {save.message}
+                </p>
+              )}
+              {save.state === "saved" && (
+                <p role="status" style={{ fontSize: 13, color: "var(--herd-green)", paddingTop: 8 }}>
+                  Saved — {save.note}
+                </p>
               )}
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 12 }}>
                 A blank box means she wasn't milked. Saving pools the milk into that day's batch, which is what the
                 store sells.
               </p>
             </>
+          )}
+
+          {/* No sheet on screen (nobody in milk), so a correction made in the
+              history below still says what it did. */}
+          {(milkProduct === null || noLactationsYet || milking.length === 0) && save.state === "saved" && (
+            <p role="status" style={{ fontSize: 13, color: "var(--herd-green)", paddingTop: 12 }}>
+              Saved — {save.note}
+            </p>
           )}
 
           {milkProduct !== null && (

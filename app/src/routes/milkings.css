@@ -151,8 +151,10 @@
   margin-bottom: 12px;
 }
 
+/* No display here. The note is in its own column on a wide screen and
+   under the cow on a phone, and which one shows is decided by .hide-sm and
+   .show-sm; a display set here would beat them and show it in both. */
 .milking-row__note {
-  display: block;
   font-size: 12.5px;
   color: var(--ink-muted);
   overflow-wrap: anywhere;

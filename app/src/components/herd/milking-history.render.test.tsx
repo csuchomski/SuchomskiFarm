@@ -232,3 +232,27 @@ describe("Correcting a milking", () => {
     expect(onPickDay).toHaveBeenCalledWith("2026-12-10");
   });
 });
+
+describe("A note on a milking", () => {
+  it("is in the note column on a wide screen and under the cow on a phone, never both", async () => {
+    await mount();
+    const row = screen.getByRole("button", { name: /Edit Patience's 1.2 gallon/ }).closest(".grid-row") as HTMLElement;
+    const notes = [...row.querySelectorAll(".milking-row__note")];
+    expect(notes.map((n) => n.textContent)).toEqual(["kicked the bucket", "kicked the bucket"]);
+    // One copy for each screen size, each switched by the grid's own rules…
+    expect(notes[0].classList.contains("show-sm")).toBe(true);
+    expect(notes[1].classList.contains("hide-sm")).toBe(true);
+    // …which a display set on the note's own class would beat, showing both
+    // on a phone (it did: the note came up twice and Edit fell to a new line).
+    // Read from disk: the test runner hands CSS imports over as empty stand-ins.
+    const fs = (await import(/* @vite-ignore */ "node:fs" as string)) as {
+      readFileSync: (path: string, encoding: "utf8") => string;
+    };
+    // From the app folder, where the test runner starts.
+    const milkingsCss = fs.readFileSync("src/routes/milkings.css", "utf8");
+    const rule = milkingsCss.match(/\.milking-row__note\s*\{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).not.toMatch(/\bdisplay\s*:/);
+  });
+});
+

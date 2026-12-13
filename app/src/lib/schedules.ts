@@ -376,3 +376,58 @@ export async function fulfilPickup(input: {
   if (error) throw new Error(error.message);
   return data as number;
 }
+
+// ─── a reservation that is really this week's pickup ───────────────────
+
+/**
+ * The weekly order a reserved order could be this week's pickup of: the same
+ * customer and product, not stopped, with a week not yet collected or
+ * skipped within six days of today (nearest first, earlier on a tie).
+ *
+ * Mirrors the week public.collect_as_weekly (087) picks, so what the page
+ * offers is what the database will record.
+ */
+export function weeklyMatchFor(
+  order: { customer_id: string; product_id: number },
+  schedules: Schedule[],
+  todayIso: string,
+): { schedule: Schedule; week: string } | null {
+  let best: { schedule: Schedule; week: string; distance: number } | null = null;
+  for (const s of schedules) {
+    if (s.cancelled_at || s.customer_id !== order.customer_id || s.product_id !== order.product_id) continue;
+    const target = WEEKDAYS.indexOf(s.day as Weekday);
+    if (target < 0) continue;
+    const blocked = new Set([...s.skipped_dates, ...s.fulfilled_dates]);
+    for (let offset = -6; offset <= 6; offset++) {
+      const d = addDays(todayIso, offset);
+      if (dayOfWeek(d) !== target || blocked.has(d)) continue;
+      if (s.start_date && d < s.start_date) continue;
+      const distance = Math.abs(offset) * 2 + (offset > 0 ? 1 : 0);
+      if (!best || distance < best.distance) best = { schedule: s, week: d, distance };
+    }
+  }
+  return best ? { schedule: best.schedule, week: best.week } : null;
+}
+
+/**
+ * Hand over a reserved order as a week of the customer's weekly order: tied
+ * to it first, so their own-jars setting applies, then collected as usual,
+ * and that week marked picked up. Returns the week it was recorded for.
+ */
+export async function collectAsWeekly(input: {
+  orderId: number;
+  scheduleId: number;
+  finalQuantity: number;
+  paymentMethod: string | null;
+  amountPaid: number | null;
+}): Promise<string> {
+  const { data, error } = await supabase.rpc("collect_as_weekly", {
+    p_order_id: input.orderId,
+    p_schedule_id: input.scheduleId,
+    p_final_quantity: input.finalQuantity,
+    p_payment_method: input.paymentMethod,
+    p_amount_paid: input.amountPaid,
+  });
+  if (error) throw new Error(error.message);
+  return String(data);
+}

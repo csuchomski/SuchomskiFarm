@@ -27,11 +27,21 @@ const cancelSchedule = vi.fn(async (id: number) => {
   schedules = schedules.map((s) => (s.id === id ? { ...s, cancelled_at: "2026-12-09T16:00:00Z" } : s));
   return schedules.find((s) => s.id === id);
 });
+const updateSchedule = vi.fn(async (id: number, patch: Row) => {
+  schedules = schedules.map((s) => (s.id === id ? { ...s, ...patch } : s));
+  return schedules.find((s) => s.id === id);
+});
+const setOwnJars = vi.fn(async (id: number, own: boolean) => {
+  schedules = schedules.map((s) => (s.id === id ? { ...s, own_jars: own } : s));
+  return schedules.find((s) => s.id === id);
+});
 vi.mock("../../lib/schedules", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/schedules")>()),
   fetchSchedules: vi.fn(async () => schedules),
   createSchedule: (input: Row) => createSchedule(input),
   cancelSchedule: (id: number) => cancelSchedule(id),
+  updateSchedule: (id: number, patch: Row) => updateSchedule(id, patch),
+  setOwnJars: (id: number, own: boolean) => setOwnJars(id, own),
 }));
 
 const products = [
@@ -48,6 +58,8 @@ beforeEach(() => {
   schedules = [];
   createSchedule.mockClear();
   cancelSchedule.mockClear();
+  updateSchedule.mockClear();
+  setOwnJars.mockClear();
   onSaved.mockClear();
 });
 afterEach(() => {
@@ -134,3 +146,57 @@ describe("A customer's weekly pickup", () => {
     expect(onSaved).toHaveBeenCalledWith("Stopped Chris Zignego's Thursday pickup. Pickups already made stay on record.");
   });
 });
+
+describe("Opening a weekly pickup", () => {
+  const chris = {
+    id: 257, customer_id: "cust-1", product_id: 1, quantity: 6, day: "Sunday", start_date: "2026-12-06",
+    skipped_dates: ["2026-12-06"], fulfilled_dates: ["2026-12-13"], cancelled_at: null, business_id: 5, note: "", own_jars: true,
+  };
+
+  it("opens in place to show what it's set to, own jars included, and the weeks picked up", async () => {
+    schedules = [chris];
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /Every Sunday · 6 gallon milk/ }));
+    expect((screen.getByLabelText("Day") as HTMLSelectElement).value).toBe("Sunday");
+    expect((screen.getByLabelText("How much") as HTMLInputElement).value).toBe("6");
+    expect((screen.getByLabelText("They bring their own jars") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/Picked up: Sun, Dec 13\./)).toBeTruthy();
+    expect(screen.getByText(/Skipped: Sun, Dec 6\./)).toBeTruthy();
+  });
+
+  it("says whose jars it goes home in without opening it", async () => {
+    schedules = [chris, { ...chris, id: 258, day: "Wednesday", quantity: 1, own_jars: false }];
+    await mount();
+    expect(await screen.findByText(/their own jars/)).toBeTruthy();
+    expect(screen.getByText(/your jars/)).toBeTruthy();
+  });
+
+  it("saves a change to own jars, the day and the amount", async () => {
+    schedules = [chris];
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /Every Sunday · 6 gallon milk/ }));
+    fireEvent.click(screen.getByLabelText("They bring their own jars"));
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "Saturday" } });
+    fireEvent.change(screen.getByLabelText("How much"), { target: { value: "4" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+    expect(updateSchedule).toHaveBeenCalledWith(257, { quantity: 4, day: "Saturday", note: "" });
+    expect(setOwnJars).toHaveBeenCalledWith(257, false);
+    expect(onSaved).toHaveBeenCalledWith("Saved Chris Zignego's weekly pickup: 4 gallon milk every Saturday, your jars.");
+    expect(await screen.findByText("Every Saturday · 4 gallon milk")).toBeTruthy();
+  });
+
+  it("only sends what changed", async () => {
+    schedules = [chris];
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: /Every Sunday · 6 gallon milk/ }));
+    fireEvent.click(screen.getByLabelText("They bring their own jars"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+    expect(updateSchedule).not.toHaveBeenCalled();
+    expect(setOwnJars).toHaveBeenCalledWith(257, false);
+  });
+});
+

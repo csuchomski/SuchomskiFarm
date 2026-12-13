@@ -175,3 +175,73 @@
   color: var(--red);
   padding: 8px 0;
 }
+
+/* A weekly order opens in its own row to be checked or changed. */
+.customer-weekly__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.customer-weekly__open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.customer-weekly__open:hover > span:first-child {
+  text-decoration: underline;
+}
+
+.customer-weekly__row--open {
+  align-items: flex-start;
+  background: var(--paper-tint);
+  box-shadow: inset 3px 0 0 var(--herd-green);
+  padding-left: 12px;
+  padding-right: 8px;
+}
+
+.customer-weekly__fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 15px;
+}
+
+.customer-weekly__fields select {
+  width: auto;
+}
+
+.customer-weekly__fields input {
+  width: 84px;
+}
+
+.customer-weekly__check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.customer-weekly__check input {
+  min-height: 0;
+}
+
+@media (max-width: 640px) {
+  .customer-weekly__row--open {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

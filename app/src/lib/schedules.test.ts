@@ -8,6 +8,7 @@ import {
   validateSchedule,
   type Schedule,
 } from "./schedules";
+import { weeklyMatchFor } from "./schedules";
 
 // 2026-08-07 is a Friday.
 const TODAY = "2026-08-07";
@@ -212,5 +213,37 @@ describe("nextPickup agrees with the database", () => {
 
   it.each(fromDatabase)("matches the database for %s", (_label, over, expected) => {
     expect(nextPickup(sched(over), TODAY)).toBe(expected);
+  });
+});
+
+describe("weeklyMatchFor", () => {
+  const base = {
+    id: 1, customer_id: "chris", product_id: 1, quantity: 6, day: "Sunday", start_date: null,
+    skipped_dates: [] as string[], fulfilled_dates: [] as string[], cancelled_at: null, business_id: 5, note: "", own_jars: true,
+  };
+  const order = { customer_id: "chris", product_id: 1 };
+
+  it("finds this week's pickup from the day before, the day of, and the day after", () => {
+    expect(weeklyMatchFor(order, [base], "2026-12-12")?.week).toBe("2026-12-13");
+    expect(weeklyMatchFor(order, [base], "2026-12-13")?.week).toBe("2026-12-13");
+    expect(weeklyMatchFor(order, [base], "2026-12-14")?.week).toBe("2026-12-13");
+  });
+
+  it("prefers the nearer week, the earlier on a tie", () => {
+    // Wednesday: last Sunday is 3 days back, next is 4 ahead.
+    expect(weeklyMatchFor(order, [base], "2026-12-16")?.week).toBe("2026-12-13");
+    expect(weeklyMatchFor(order, [{ ...base, fulfilled_dates: ["2026-12-13"] }], "2026-12-16")?.week).toBe("2026-12-20");
+  });
+
+  it("skips a week already picked up or skipped, and one before it started", () => {
+    expect(weeklyMatchFor(order, [{ ...base, fulfilled_dates: ["2026-12-13"] }], "2026-12-13")).toBeNull();
+    expect(weeklyMatchFor(order, [{ ...base, skipped_dates: ["2026-12-13"] }], "2026-12-13")).toBeNull();
+    expect(weeklyMatchFor(order, [{ ...base, start_date: "2026-12-20" }], "2026-12-13")).toBeNull();
+  });
+
+  it("only matches the same customer and product, and a weekly order still running", () => {
+    expect(weeklyMatchFor({ customer_id: "someone", product_id: 1 }, [base], "2026-12-13")).toBeNull();
+    expect(weeklyMatchFor({ customer_id: "chris", product_id: 3 }, [base], "2026-12-13")).toBeNull();
+    expect(weeklyMatchFor(order, [{ ...base, cancelled_at: "2026-12-01T00:00:00Z" }], "2026-12-13")).toBeNull();
   });
 });

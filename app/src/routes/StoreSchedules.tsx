@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, RowMenu } from "../components/ui";
 import { fetchStoreData, type ProductWithInventory } from "../lib/store-data";
 import { customerName, fetchCustomers, type Customer } from "../lib/orders";
 import {
@@ -17,6 +17,8 @@ import {
   setOwnJars,
   skipWeek,
   untilLabel,
+  updateSchedule,
+  validateHandOver,
   validateSchedule,
   WEEKDAYS,
   type Schedule,
@@ -24,6 +26,7 @@ import {
 } from "../lib/schedules";
 import { weeklyCommitment } from "../lib/forecast";
 import { useWorkspace } from "../lib/workspace";
+import { fetchPaymentMethods, methodCodes, type PaymentMethodOption } from "../lib/payment-methods";
 import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
 import { todayLocal } from "../lib/local-time";
@@ -41,10 +44,21 @@ const todayIso = todayLocal;
 type Load =
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ok"; schedules: Schedule[]; customers: Customer[]; products: ProductWithInventory[] };
+  | {
+      state: "ok";
+      schedules: Schedule[];
+      customers: Customer[];
+      products: ProductWithInventory[];
+      methods: PaymentMethodOption[];
+    };
 
-const COLS = "1fr 120px 100px 120px 160px";
-const COLS_SM = "1fr 88px 96px";
+/** What's open under a row: recording the pickup, changing it, or stopping it. */
+type Panel = { id: number; kind: "pickup" | "change" | "stop" } | null;
+
+const COLS = "1fr 110px 90px 130px 170px";
+// On a phone the buttons take a line of their own under the row (see
+// .weekly-actions in store-orders.css), so the row is name and date.
+const COLS_SM = "minmax(0, 1fr) auto";
 
 export default function StoreSchedules() {
   const { business, farmId } = useWorkspace();
@@ -55,6 +69,15 @@ export default function StoreSchedules() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [showCancelled, setShowCancelled] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
+  // Recording a week's pickup.
+  const [takenQty, setTakenQty] = useState("");
+  const [paidBy, setPaidBy] = useState("");
+  const [paidAmount, setPaidAmount] = useState("");
+  // Changing a weekly order.
+  const [editDay, setEditDay] = useState("");
+  const [editQty, setEditQty] = useState("");
+  const [editNote, setEditNote] = useState("");
 
   const [adding, setAdding] = useState(false);
   const [customerId, setCustomerId] = useState("");
@@ -67,15 +90,16 @@ export default function StoreSchedules() {
 
   const refresh = useCallback(async () => {
     if (businessId === null) {
-      setLoad({ state: "ok", schedules: [], customers: [], products: [] });
+      setLoad({ state: "ok", schedules: [], customers: [], products: [], methods: [] });
       return;
     }
-    const [schedules, customers, store] = await Promise.all([
+    const [schedules, customers, store, methods] = await Promise.all([
       fetchSchedules(businessId),
       fetchCustomers(businessId),
       fetchStoreData({ businessId, farmId }),
+      fetchPaymentMethods(businessId),
     ]);
-    setLoad({ state: "ok", schedules, customers, products: store.products });
+    setLoad({ state: "ok", schedules, customers, products: store.products, methods });
   }, [businessId, farmId]);
 
   useEffect(() => {
@@ -92,6 +116,7 @@ export default function StoreSchedules() {
   const schedules = load.state === "ok" ? load.schedules : EMPTY_SCHEDULES;
   const customers = load.state === "ok" ? load.customers : EMPTY_CUSTOMERS;
   const products = load.state === "ok" ? load.products : EMPTY_PRODUCTS;
+  const methods = load.state === "ok" ? load.methods : EMPTY_METHODS;
 
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -108,6 +133,30 @@ export default function StoreSchedules() {
   const heldUnits = held.reduce((sum, s) => sum + Number(s.quantity), 0);
 
   const problem = validateSchedule({ productId, customerId, quantity, day, startDate, todayIso: today });
+
+  const openPickup = (s: Schedule) => {
+    setPanel({ id: s.id, kind: "pickup" });
+    setTakenQty(String(s.quantity));
+    setPaidBy(methods[0]?.code ?? "");
+    const price = productById.get(s.product_id)?.price;
+    setPaidAmount(price === null || price === undefined ? "" : String(Math.round(Number(price) * Number(s.quantity) * 100) / 100));
+    setError(null);
+  };
+  const openChange = (s: Schedule) => {
+    setPanel({ id: s.id, kind: "change" });
+    setEditDay(s.day);
+    setEditQty(String(s.quantity));
+    setEditNote(s.note);
+    setError(null);
+  };
+  const handOverProblem =
+    panel?.kind === "pickup"
+      ? validateHandOver({ quantity: takenQty, paymentMethod: paidBy, amountPaid: paidAmount, allowed: methodCodes(methods) })
+      : null;
+  const changeProblem =
+    panel?.kind === "change"
+      ? validateSchedule({ productId: "x", customerId: "x", quantity: editQty, day: editDay, startDate: "", todayIso: today })
+      : null;
 
   const act = async (fn: () => Promise<unknown>, message?: string) => {
     setBusy(true);
@@ -285,11 +334,11 @@ export default function StoreSchedules() {
               </div>
 
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Customer · product</span>
+                <span>Customer · weekly order</span>
                 <span className="hide-sm">Every</span>
-                <span className="text-right">Qty</span>
                 <span>Next</span>
-                <span className="text-right">Actions</span>
+                <span className="hide-sm" />
+                <span className="hide-sm" />
               </GridRow>
 
               {visible.map((s) => {
@@ -298,115 +347,268 @@ export default function StoreSchedules() {
                 const next = nextPickup(s, today);
                 const holding = isHeld(s, today);
                 const cancelled = !isActive(s);
+                const who = customerName(c);
+                const open = panel?.id === s.id ? panel.kind : null;
+                const unit = p?.unit ?? "";
                 return (
-                  <GridRow key={s.id} cols={COLS} mobileCols={COLS_SM} as="body" highlight={cancelled}>
-                    <span style={{ minWidth: 0 }}>
-                      <span className="serif" style={{ fontSize: 17 }}>
-                        {customerName(c)}
+                  <div key={s.id} className={open ? "weekly-row weekly-row--open" : "weekly-row"}>
+                    <GridRow cols={COLS} mobileCols={COLS_SM} as="body" highlight={cancelled}>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="serif" style={{ fontSize: 17 }}>
+                          {who}
+                        </span>
+                        <br />
+                        <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>
+                          {s.quantity} {unit} {p?.name.toLowerCase() ?? `product ${s.product_id}`}
+                          <span className="show-sm-inline"> every {s.day}</span>
+                          {inJars(s.product_id) && (s.own_jars ? " · their own jars" : " · your jars")}
+                          {s.fulfilled_dates.length > 0 && ` · ${s.fulfilled_dates.length} picked up`}
+                          {s.skipped_dates.length > 0 && ` · ${s.skipped_dates.length} skipped`}
+                          {s.note && ` · ${s.note}`}
+                        </span>
                       </span>
-                      <br />
-                      <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>
-                        {p?.name ?? `Product ${s.product_id}`}
-                        {s.fulfilled_dates.length > 0 && ` · ${s.fulfilled_dates.length} collected`}
-                        {s.skipped_dates.length > 0 && ` · ${s.skipped_dates.length} skipped`}
-                        {inJars(s.product_id) && (s.own_jars ? " · their own jars" : " · your jars")}
+                      <span className="hide-sm" style={{ fontSize: 13 }}>
+                        {s.day}
                       </span>
-                    </span>
-                    <span className="hide-sm" style={{ fontSize: 13 }}>
-                      {s.day}
-                    </span>
-                    <span className="mono text-right">
-                      {s.quantity} {p?.unit ?? ""}
-                    </span>
-                    <span style={{ fontSize: 13, minWidth: 0 }}>
-                      {cancelled ? (
-                        <Pill variant="outline">cancelled</Pill>
-                      ) : (
-                        <>
-                          <span className="mono">{next ?? "—"}</span>
-                          <br />
-                          <span style={{ color: "var(--ink-muted)" }}>{untilLabel(next, today)}</span>
-                          {holding && (
-                            <>
-                              {" "}
-                              <Pill variant="outline-green">held</Pill>
-                            </>
-                          )}
-                        </>
-                      )}
-                    </span>
-                    <span style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                      {cancelled ? (
-                        <button
-                          type="button"
-                          className="link-button mono"
-                          disabled={busy}
-                          onClick={() => void act(() => resumeSchedule(s.id), "Standing order resumed.")}
-                        >
-                          resume
-                        </button>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            className="link-button mono"
-                            disabled={busy || !next}
-                            onClick={() =>
-                              void act(
-                                () => fulfilPickup({ scheduleId: s.id }),
-                                `Collected — ${customerName(c)}'s next pickup moves to the following week.`,
-                              )
-                            }
-                          >
-                            collected
-                          </button>
-                          <button
-                            type="button"
-                            className="link-button mono"
-                            disabled={busy || !next}
-                            onClick={() => next && void act(() => skipWeek(s, next), `Skipped ${next}.`)}
-                          >
-                            skip
-                          </button>
-                          {inJars(s.product_id) && (
-                            <button
-                              type="button"
-                              className="link-button mono"
-                              disabled={busy}
-                              aria-label={`${s.own_jars ? "Use your jars" : "Use their own jars"} for ${customerName(c)}'s ${s.day} pickup`}
-                              onClick={() =>
-                                void act(
-                                  () => setOwnJars(s.id, !s.own_jars),
-                                  s.own_jars
-                                    ? `From the next pickup, ${customerName(c)} takes your jars.`
-                                    : `From the next pickup, ${customerName(c)} brings their own jars.`,
-                                )
-                              }
-                            >
-                              {s.own_jars ? "your jars" : "own jars"}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="link-button mono"
+                      <span style={{ fontSize: 13, minWidth: 0 }}>
+                        {cancelled ? (
+                          <Pill variant="outline">stopped</Pill>
+                        ) : (
+                          <>
+                            <span className="mono">{next ? shortDay(next) : "—"}</span>
+                            <br />
+                            <span style={{ color: holding ? "var(--ochre)" : "var(--ink-muted)" }}>
+                              {untilLabel(next, today)}
+                            </span>
+                          </>
+                        )}
+                      </span>
+                      <span className="hide-sm" style={{ fontSize: 13 }}>
+                        {holding && !cancelled && <Pill variant="outline-green">held</Pill>}
+                      </span>
+                      <span className="weekly-actions">
+                        {cancelled ? (
+                          <Button
+                            size="sm"
                             disabled={busy}
-                            onClick={() => void act(() => cancelSchedule(s.id), "Standing order cancelled.")}
+                            onClick={() => void act(() => resumeSchedule(s.id), `${who}'s ${s.day} pickup is back on.`)}
                           >
-                            cancel
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  </GridRow>
+                            Resume
+                          </Button>
+                        ) : (
+                          <>
+                            <Button
+                              size="sm"
+                              className="weekly-actions__main"
+                              variant={holding ? "filled" : "outline"}
+                              disabled={busy || !next}
+                              aria-expanded={open === "pickup"}
+                              onClick={() => (open === "pickup" ? setPanel(null) : openPickup(s))}
+                            >
+                              Picked up
+                            </Button>
+                            <RowMenu
+                              label={`More for ${who}'s ${s.day} pickup`}
+                              disabled={busy}
+                              items={[
+                                {
+                                  label: next ? `Skip ${shortDay(next)}` : "Skip a week",
+                                  disabled: !next,
+                                  onSelect: () =>
+                                    next && void act(() => skipWeek(s, next), `Skipped ${who}'s ${shortDay(next)} pickup.`),
+                                },
+                                ...(inJars(s.product_id)
+                                  ? [
+                                      {
+                                        label: s.own_jars ? "Switch to your jars" : "Switch to their own jars",
+                                        onSelect: () =>
+                                          void act(
+                                            () => setOwnJars(s.id, !s.own_jars),
+                                            s.own_jars
+                                              ? `From the next pickup, ${who} takes your jars.`
+                                              : `From the next pickup, ${who} brings their own jars.`,
+                                          ),
+                                      },
+                                    ]
+                                  : []),
+                                { label: "Change day, amount or note…", onSelect: () => openChange(s) },
+                                {
+                                  label: "Stop weekly order…",
+                                  danger: true,
+                                  onSelect: () => {
+                                    setPanel({ id: s.id, kind: "stop" });
+                                    setError(null);
+                                  },
+                                },
+                              ]}
+                            />
+                          </>
+                        )}
+                      </span>
+                    </GridRow>
+
+                    {open === "pickup" && next && (
+                      <div className="pickup-row">
+                        <span className="weekly-panel__title">
+                          {who}'s pickup for {shortDay(next)}
+                        </span>
+                        <label style={{ fontSize: 13 }}>
+                          <div className="eyebrow">Took ({unit})</div>
+                          <input
+                            className="order-select mono"
+                            style={{ width: 100 }}
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            inputMode="decimal"
+                            value={takenQty}
+                            onChange={(e) => setTakenQty(e.target.value)}
+                          />
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          <div className="eyebrow">Paid by</div>
+                          <select className="order-select" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+                            <option value="">Not paid</option>
+                            {methods.map((m) => (
+                              <option key={m.code} value={m.code}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          <div className="eyebrow">Amount</div>
+                          <input
+                            className="order-select mono"
+                            style={{ width: 110 }}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            placeholder="—"
+                            value={paidAmount}
+                            onChange={(e) => setPaidAmount(e.target.value)}
+                          />
+                        </label>
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          disabled={busy || handOverProblem !== null}
+                          onClick={() =>
+                            void act(async () => {
+                              await fulfilPickup({
+                                scheduleId: s.id,
+                                quantity: Number(takenQty),
+                                paymentMethod: paidBy === "" ? null : paidBy,
+                                amountPaid: paidAmount.trim() === "" ? null : Number(paidAmount),
+                              });
+                              setPanel(null);
+                            }, `Recorded ${who}'s ${shortDay(next)} pickup. Next one: the following ${s.day}.`)
+                          }
+                        >
+                          {busy ? "Saving…" : "Record pickup"}
+                        </Button>
+                        <Button size="sm" onClick={() => setPanel(null)}>
+                          Cancel
+                        </Button>
+                        <span className="weekly-panel__hint" style={{ color: handOverProblem ? "var(--red)" : undefined }}>
+                          {handOverProblem ??
+                            (inJars(s.product_id)
+                              ? s.own_jars
+                                ? "In their own jars: none of yours go out."
+                                : "In your jars: they're added to the jars they have of yours."
+                              : "Leave Amount blank if they haven't paid yet.")}
+                        </span>
+                      </div>
+                    )}
+
+                    {open === "change" && (
+                      <div className="pickup-row">
+                        <span className="weekly-panel__title">Change {who}'s weekly order</span>
+                        <label style={{ fontSize: 13 }}>
+                          <div className="eyebrow">Every</div>
+                          <select className="order-select" value={editDay} onChange={(e) => setEditDay(e.target.value)}>
+                            {WEEKDAYS.map((d) => (
+                              <option key={d} value={d}>
+                                {d}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label style={{ fontSize: 13 }}>
+                          <div className="eyebrow">Amount ({unit})</div>
+                          <input
+                            className="order-select mono"
+                            style={{ width: 100 }}
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            inputMode="decimal"
+                            value={editQty}
+                            onChange={(e) => setEditQty(e.target.value)}
+                          />
+                        </label>
+                        <label style={{ fontSize: 13, flex: "1 1 200px" }}>
+                          <div className="eyebrow">Note</div>
+                          <input className="order-select" value={editNote} onChange={(e) => setEditNote(e.target.value)} />
+                        </label>
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          disabled={busy || changeProblem !== null}
+                          onClick={() =>
+                            void act(async () => {
+                              await updateSchedule(s.id, { quantity: Number(editQty), day: editDay as Weekday, note: editNote });
+                              setPanel(null);
+                            }, `Saved: ${who} picks up ${Number(editQty)} ${unit} every ${editDay}.`)
+                          }
+                        >
+                          {busy ? "Saving…" : "Save"}
+                        </Button>
+                        <Button size="sm" onClick={() => setPanel(null)}>
+                          Cancel
+                        </Button>
+                        {changeProblem && (
+                          <span className="weekly-panel__hint" style={{ color: "var(--red)" }}>
+                            {changeProblem}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {open === "stop" && (
+                      <div className="pickup-row">
+                        <span className="weekly-panel__title">
+                          Stop {who}'s {s.day} pickup? The pickups already made stay on record, and you can resume it
+                          later.
+                        </span>
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            void act(async () => {
+                              await cancelSchedule(s.id);
+                              setPanel(null);
+                            }, `Stopped ${who}'s ${s.day} pickup.`)
+                          }
+                        >
+                          {busy ? "Stopping…" : "Yes, stop it"}
+                        </Button>
+                        <Button size="sm" onClick={() => setPanel(null)}>
+                          Keep it
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 );
               })}
 
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 16 }}>
-                "Collected" consumes stock and writes a completed order, the same as any pickup — see{" "}
-                <Link to="/store/orders">Orders</Link>. "Skip" moves only that week. Cancelling keeps the history, so
-                a resumed standing order still knows what it has collected. "Own jars" and "your jars" switch whose
-                jars a pickup goes home in, from the next one on — a pickup in their own jars adds nothing to the
-                jars they have of yours.
+                "Picked up" records that week's pickup with how it was paid, the same as{" "}
+                <Link to="/store/orders">Orders</Link>, and moves the next one to the following week. The ⋯ menu skips
+                one week, switches whose jars it goes home in, changes the order, or stops it. A stopped order keeps
+                its history and can be resumed.
               </p>
             </>
           )}
@@ -419,3 +621,8 @@ export default function StoreSchedules() {
 const EMPTY_SCHEDULES: Schedule[] = [];
 const EMPTY_CUSTOMERS: Customer[] = [];
 const EMPTY_PRODUCTS: ProductWithInventory[] = [];
+const EMPTY_METHODS: PaymentMethodOption[] = [];
+
+/** "Sun, Dec 20" for a pickup date. */
+const shortDay = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });

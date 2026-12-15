@@ -60,3 +60,57 @@
   margin-top: 3px;
   min-height: 0;
 }
+
+/* ── Weekly pickups: one button and a ⋯ menu per row ── */
+.weekly-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.weekly-row--open {
+  background: var(--paper-tint);
+  box-shadow: inset 3px 0 0 var(--herd-green);
+}
+
+.weekly-row--open .pickup-row {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.weekly-panel__title {
+  flex-basis: 100%;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.weekly-panel__hint {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+/* The day folds into the second line where its column is dropped. */
+.show-sm-inline {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .show-sm-inline {
+    display: inline;
+  }
+
+  /* The buttons on a line of their own, "Picked up" wide enough for a thumb. */
+  .weekly-actions {
+    grid-column: 1 / -1;
+  }
+
+  .weekly-actions__main {
+    flex: 1;
+  }
+
+  .weekly-row .mono {
+    white-space: nowrap;
+  }
+}

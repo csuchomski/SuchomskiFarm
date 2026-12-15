@@ -1,0 +1,82 @@
+/* A row's "⋯" menu: flat and square like the rest of the app, hairline
+   rules between items, the one that ends something in red. */
+.row-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.row-menu__button {
+  width: 40px;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.row-menu__button svg {
+  fill: currentColor;
+}
+
+.row-menu__button:hover,
+.row-menu__button--open {
+  border-color: var(--ink);
+  background: var(--paper-tint);
+}
+
+.row-menu__button:focus-visible,
+.row-menu__item:focus-visible {
+  outline: 2px solid var(--herd-green);
+  outline-offset: 1px;
+}
+
+.row-menu__button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.row-menu__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 230px;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+}
+
+.row-menu__item {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink);
+  font: 400 14px/1.2 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.row-menu__item:last-child {
+  border-bottom: 0;
+}
+
+.row-menu__item:hover:not(:disabled) {
+  background: var(--paper-tint);
+}
+
+.row-menu__item:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.row-menu__item--danger {
+  color: var(--red);
+}

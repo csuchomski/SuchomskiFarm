@@ -9,7 +9,9 @@ import {
   fetchSchedules,
   isActive,
   nextPickup,
+  setOwnJars as saveOwnJars,
   untilLabel,
+  updateSchedule,
   validateSchedule,
   type Schedule,
   type Weekday,
@@ -50,6 +52,9 @@ export function CustomerWeeklyPickups({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmStop, setConfirmStop] = useState<number | null>(null);
+  // A weekly order opened to check or change it, in its own row.
+  const [open, setOpen] = useState<number | null>(null);
+  const [edit, setEdit] = useState({ day: "", quantity: "", note: "", ownJars: false });
 
   // Milk first: it's what a standing order is almost always for.
   const defaultProduct = () => String((products.find((p) => /\bmilk\b/i.test(p.name)) ?? products[0])?.id ?? "");
@@ -120,6 +125,29 @@ export function CustomerWeeklyPickups({
     }
   };
 
+  const handleEdit = async (s: Schedule) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const quantity = Number(edit.quantity);
+      if (quantity !== Number(s.quantity) || edit.day !== s.day || edit.note.trim() !== s.note) {
+        await updateSchedule(s.id, { quantity, day: edit.day as Weekday, note: edit.note });
+      }
+      const jarsHere = (products.find((p) => p.id === s.product_id)?.jars_per_unit ?? null) !== null;
+      if (jarsHere && edit.ownJars !== s.own_jars) await saveOwnJars(s.id, edit.ownJars);
+      await load();
+      setOpen(null);
+      onSaved(
+        `Saved ${name}'s weekly pickup: ${quantity} ${productLabel(s.product_id)} every ${edit.day}` +
+          (jarsHere ? (edit.ownJars ? ", their own jars." : ", your jars.") : "."),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleStop = async (s: Schedule) => {
     setBusy(true);
     setError(null);
@@ -159,19 +187,117 @@ export function CustomerWeeklyPickups({
       {schedules !== null &&
         schedules.map((s) => {
           const next = nextPickup(s, today);
+          const isOpen = open === s.id;
+          const jarsHere = (products.find((p) => p.id === s.product_id)?.jars_per_unit ?? null) !== null;
+          const editProblem = isOpen
+            ? validateSchedule({
+                productId: String(s.product_id),
+                customerId,
+                quantity: edit.quantity,
+                day: edit.day,
+                startDate: "",
+                todayIso: today,
+              })
+            : null;
+          const picked = [...s.fulfilled_dates].sort().reverse();
+          const skipped = [...s.skipped_dates].sort().reverse();
           return (
-            <div className="customer-weekly__row" key={s.id}>
-              <div>
-                <div style={{ fontSize: 15 }}>
-                  Every {s.day} · {s.quantity} {productLabel(s.product_id)}
-                </div>
-                <div className="customer-weekly__note">
-                  {next ? `Next ${prettyDate(next)}, ${untilLabel(next, today)}` : "No next pickup"}
-                  {s.own_jars ? " · their own jars" : ""}
-                  {s.note ? ` · ${s.note}` : ""}
-                </div>
+            <div className={`customer-weekly__row ${isOpen ? "customer-weekly__row--open" : ""}`} key={s.id}>
+              <div className="customer-weekly__main">
+                {isOpen ? (
+                  <>
+                    <div className="customer-weekly__fields">
+                      <span>Every</span>
+                      <select
+                        className="order-select"
+                        aria-label="Day"
+                        value={edit.day}
+                        onChange={(e) => setEdit((x) => ({ ...x, day: e.target.value }))}
+                      >
+                        {WEEKDAYS.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                      <span>·</span>
+                      <input
+                        className="order-select mono"
+                        aria-label="How much"
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        inputMode="decimal"
+                        value={edit.quantity}
+                        onChange={(e) => setEdit((x) => ({ ...x, quantity: e.target.value }))}
+                      />
+                      <span>{productLabel(s.product_id)}</span>
+                    </div>
+                    {jarsHere && (
+                      <label className="customer-weekly__check">
+                        <input
+                          type="checkbox"
+                          checked={edit.ownJars}
+                          onChange={(e) => setEdit((x) => ({ ...x, ownJars: e.target.checked }))}
+                        />
+                        They bring their own jars
+                      </label>
+                    )}
+                    <input
+                      className="order-select"
+                      aria-label="Note"
+                      placeholder="Note"
+                      value={edit.note}
+                      onChange={(e) => setEdit((x) => ({ ...x, note: e.target.value }))}
+                    />
+                    <div className="customer-weekly__note">
+                      {next ? `Next ${prettyDate(next)}, ${untilLabel(next, today)}.` : "No next pickup."}{" "}
+                      {picked.length
+                        ? `Picked up: ${picked.slice(0, 6).map(prettyDate).join(", ")}${picked.length > 6 ? ` and ${picked.length - 6} more` : ""}.`
+                        : "No pickups yet."}
+                      {skipped.length ? ` Skipped: ${skipped.slice(0, 4).map(prettyDate).join(", ")}.` : ""}
+                      {s.start_date ? ` Started ${prettyDate(s.start_date)}.` : ""}
+                    </div>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="customer-weekly__open"
+                    aria-expanded={false}
+                    onClick={() => {
+                      setOpen(s.id);
+                      setConfirmStop(null);
+                      setError(null);
+                      setEdit({ day: s.day, quantity: String(s.quantity), note: s.note, ownJars: s.own_jars });
+                    }}
+                  >
+                    <span style={{ fontSize: 15 }}>
+                      Every {s.day} · {s.quantity} {productLabel(s.product_id)}
+                    </span>
+                    <span className="customer-weekly__note">
+                      {next ? `Next ${prettyDate(next)}, ${untilLabel(next, today)}` : "No next pickup"}
+                      {jarsHere ? (s.own_jars ? " · their own jars" : " · your jars") : ""}
+                      {s.note ? ` · ${s.note}` : ""}
+                    </span>
+                  </button>
+                )}
               </div>
-              {confirmStop === s.id ? (
+              {isOpen ? (
+                <span className="customer-weekly__actions">
+                  <Button
+                    size="sm"
+                    variant="filled"
+                    disabled={busy || editProblem !== null}
+                    onClick={() => void handleEdit(s)}
+                  >
+                    {busy ? "Saving…" : "Save"}
+                  </Button>
+                  <Button size="sm" disabled={busy} onClick={() => setOpen(null)}>
+                    Cancel
+                  </Button>
+                  {editProblem && <span className="customer-weekly__note">{editProblem}</span>}
+                </span>
+              ) : confirmStop === s.id ? (
                 <span className="customer-weekly__actions">
                   <Button size="sm" variant="filled" disabled={busy} onClick={() => void handleStop(s)}>
                     {busy ? "Stopping…" : "Yes, stop it"}

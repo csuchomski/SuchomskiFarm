@@ -45,3 +45,18 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* "This is their weekly pickup", on its own line in the hand-over row. */
+.pickup-weekly {
+  flex-basis: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.pickup-weekly input {
+  margin-top: 3px;
+  min-height: 0;
+}

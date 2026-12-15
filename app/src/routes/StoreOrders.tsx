@@ -21,6 +21,7 @@ import {
   type RealOrder,
 } from "../lib/orders";
 import { fetchPaymentMethods, methodCodes, type PaymentMethodOption } from "../lib/payment-methods";
+import { collectAsWeekly, fetchSchedules, weeklyMatchFor, type Schedule } from "../lib/schedules";
 import { useWorkspace } from "../lib/workspace";
 import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
@@ -48,6 +49,9 @@ type Load =
       customers: Customer[];
       products: ProductWithInventory[];
       methods: PaymentMethodOption[];
+      /** Weekly orders, to tell when a reservation is really this week's
+       * pickup of one. */
+      schedules: Schedule[];
     };
 
 const OPEN_COLS = "1fr 130px 96px 110px 150px";
@@ -71,6 +75,11 @@ export default function StoreOrders() {
   const [finalQuantity, setFinalQuantity] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<string>("Cash");
   const [amountPaid, setAmountPaid] = useState("");
+  // Whether this hand-over is the customer's weekly pickup. A reservation
+  // from a customer who also has a weekly order for the same thing, due
+  // this week, usually is: counted as a one-off, it ignored their own-jars
+  // setting and left the week open, holding stock back.
+  const [asWeekly, setAsWeekly] = useState(false);
 
   // Reserving on someone's behalf.
   const [reserving, setReserving] = useState(false);
@@ -80,16 +89,18 @@ export default function StoreOrders() {
 
   const refresh = useCallback(async () => {
     if (businessId === null) {
-      setLoad({ state: "ok", orders: [], customers: [], products: [], methods: [] });
+      setLoad({ state: "ok", orders: [], customers: [], products: [], methods: [], schedules: [] });
       return;
     }
-    const [orders, customers, store, methods] = await Promise.all([
+    const [orders, customers, store, methods, schedules] = await Promise.all([
       fetchOrders(businessId),
       fetchCustomers(businessId),
       fetchStoreData({ businessId, farmId }),
       fetchPaymentMethods(businessId),
+      // Only to recognise a weekly pickup; the page works without it.
+      fetchSchedules(businessId).catch(() => [] as Schedule[]),
     ]);
-    setLoad({ state: "ok", orders, customers, products: store.products, methods });
+    setLoad({ state: "ok", orders, customers, products: store.products, methods, schedules });
   }, [businessId, farmId]);
 
   useEffect(() => {
@@ -107,6 +118,7 @@ export default function StoreOrders() {
   const customers = load.state === "ok" ? load.customers : EMPTY_CUSTOMERS;
   const products = load.state === "ok" ? load.products : EMPTY_PRODUCTS;
   const methods = load.state === "ok" ? load.methods : EMPTY_METHODS;
+  const schedules = load.state === "ok" ? load.schedules : EMPTY_SCHEDULES;
 
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -117,6 +129,7 @@ export default function StoreOrders() {
   const today = todayIso();
 
   const pickupOrder = open.find((o) => o.id === pickingUp) ?? null;
+  const weekly = pickupOrder ? weeklyMatchFor(pickupOrder, schedules, today) : null;
   const pickupProblem = pickupOrder
     ? validatePickup({ order: pickupOrder, finalQuantity, paymentMethod, amountPaid, allowed: methodCodes(methods) })
     : null;
@@ -140,6 +153,10 @@ export default function StoreOrders() {
     setPaymentMethod(methods[0]?.code ?? "");
     const price = productById.get(o.product_id)?.price;
     setAmountPaid(price === null || price === undefined ? "" : String(expectedValue(o, price) ?? ""));
+    // Ticked to start with when it's the weekly amount: that's this week's
+    // pickup, reserved in the shop. A different amount may be an extra.
+    const match = weeklyMatchFor(o, schedules, today);
+    setAsWeekly(match !== null && Number(match.schedule.quantity) === Number(o.quantity));
     setError(null);
     setNote(null);
   };
@@ -149,15 +166,24 @@ export default function StoreOrders() {
     setBusy(true);
     setError(null);
     try {
-      await completePickup({
+      const handOver = {
         orderId: pickupOrder.id,
         finalQuantity: Number(finalQuantity),
         paymentMethod: paymentMethod === "" ? null : paymentMethod,
         amountPaid: amountPaid.trim() === "" ? null : Number(amountPaid),
-      });
+      };
+      let said = `Order ${pickupOrder.id} collected.`;
+      if (weekly && asWeekly) {
+        const week = await collectAsWeekly({ ...handOver, scheduleId: weekly.schedule.id });
+        said = `Order ${pickupOrder.id} collected as ${customerShort(customerById.get(pickupOrder.customer_id))}'s weekly pickup for ${weekLabel(week)}${
+          weekly.schedule.own_jars ? ", in their own jars" : ""
+        }.`;
+      } else {
+        await completePickup(handOver);
+      }
       await refresh();
       setPickingUp(null);
-      setNote(`Order ${pickupOrder.id} collected.`);
+      setNote(said);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -399,6 +425,16 @@ export default function StoreOrders() {
                             onChange={(e) => setAmountPaid(e.target.value)}
                           />
                         </label>
+                        {weekly && (
+                          <label className="pickup-weekly">
+                            <input type="checkbox" checked={asWeekly} onChange={(e) => setAsWeekly(e.target.checked)} />
+                            <span>
+                              This is {customerShort(c)}'s weekly pickup for {weekLabel(weekly.week)} ({weekly.schedule.quantity}{" "}
+                              {p?.unit ?? ""} every {weekly.schedule.day}
+                              {weekly.schedule.own_jars ? ", their own jars" : ""})
+                            </span>
+                          </label>
+                        )}
                         <Button variant="filled" size="sm" disabled={busy || pickupProblem !== null} onClick={() => void handlePickup()}>
                           {busy ? "Saving…" : "Complete"}
                         </Button>
@@ -485,3 +521,8 @@ const EMPTY_ORDERS: RealOrder[] = [];
 const EMPTY_CUSTOMERS: Customer[] = [];
 const EMPTY_PRODUCTS: ProductWithInventory[] = [];
 const EMPTY_METHODS: PaymentMethodOption[] = [];
+const EMPTY_SCHEDULES: Schedule[] = [];
+
+/** "Sun, Dec 13" for a week of a weekly order. */
+const weekLabel = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });

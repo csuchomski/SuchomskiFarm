@@ -67,12 +67,17 @@ describe("validateDiscard", () => {
   });
 
   it("rejects a reason the database would refuse", () => {
-    // The function's check is exactly these two strings.
-    expect(validateDiscard({ ...base, reason: "Spilled" })).toMatch(/Fed to Pigs or Poured out/);
+    // The function's check is exactly these four strings (088).
+    expect(validateDiscard({ ...base, reason: "Spilled" })).toMatch(
+      /Fed to bottle calf, Kept for the house, Fed to Pigs or Poured out/,
+    );
+    // The automatic leftover is written by the milking, never by hand.
+    expect(validateDiscard({ ...base, reason: "Personal use" })).toMatch(/Pick a reason/);
     expect(validateDiscard({ ...base, reason: "" })).toMatch(/Pick a reason/);
   });
 
-  it("accepts both reasons the database allows", () => {
+  it("accepts every reason the database allows, the calf and the house among them", () => {
+    expect(DISCARD_REASONS).toEqual(["Fed to bottle calf", "Kept for the house", "Fed to Pigs", "Poured out"]);
     for (const reason of DISCARD_REASONS) {
       expect(validateDiscard({ ...base, reason })).toBeNull();
     }

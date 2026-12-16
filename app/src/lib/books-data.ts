@@ -354,3 +354,14 @@ export async function deleteTransaction(id: number): Promise<void> {
     throw new Error(`Entry ${id} was not deleted — it may belong to a business you are not a member of.`);
   }
 }
+
+/**
+ * What the "payer" field holds, named for the way the money moves. On income
+ * it's who paid you; on an expense it's who you paid, so one word can't name
+ * both. The stored field is the same either way.
+ */
+export function counterpartyLabel(direction: string | undefined): string {
+  if (direction === "income") return "Paid by";
+  if (direction === "expense") return "Paid to";
+  return "From / to";
+}

@@ -417,7 +417,7 @@ export function detailCsv(input: {
     return match?.schedule_line ?? "UNMAPPED";
   };
 
-  const rows = [csvRow(["Business", "Date", "Type", "Line", "Category", "Amount", "Payer", "Account", "Note"])];
+  const rows = [csvRow(["Business", "Date", "Type", "Line", "Category", "Amount", "From / to", "Account", "Note"])];
 
   for (const t of [...transactions].sort((a, b) => a.date.localeCompare(b.date))) {
     const direction = directionOf(t, types);

@@ -133,7 +133,7 @@ describe("getting into an entry", () => {
     expect(field("Edit date").value).toBe("2026-07-20");
     expect(field("Edit description").value).toBe("Co-op feed");
     expect(field("Edit category").value).toBe("Feed");
-    expect(field("Edit payer").value).toBe("Co-op");
+    expect(field("Edit paid to").value).toBe("Co-op");
     expect(field("Edit account").value).toBe("Landmark CU - Farm");
     expect(sel("Edit type").value).toBe("expense");
     expect(sel("Edit business").value).toBe("5");
@@ -171,7 +171,7 @@ describe("saving a correction", () => {
     open("Co-op feed");
     fireEvent.change(field("Edit amount"), { target: { value: "42.50" } });
     fireEvent.change(field("Edit description"), { target: { value: "Co-op feed, corrected" } });
-    fireEvent.change(field("Edit payer"), { target: { value: "The Co-op" } });
+    fireEvent.change(field("Edit paid to"), { target: { value: "The Co-op" } });
     open("Save changes");
     await waitFor(() => expect(updateFn).toHaveBeenCalled());
     expect(updateFn.mock.calls[0][0]).toMatchObject({
@@ -202,7 +202,7 @@ describe("saving a correction", () => {
   it("will not save an entry with no payer, which the column refuses", async () => {
     await mount();
     open("Co-op feed");
-    fireEvent.change(field("Edit payer"), { target: { value: "  " } });
+    fireEvent.change(field("Edit paid to"), { target: { value: "  " } });
     expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -361,3 +361,28 @@ describe("a line the store posted", () => {
     expect(screen.getByLabelText("Edit amount")).toBeTruthy();
   });
 });
+
+describe("who paid, or who was paid", () => {
+  it("heads the column From / to, since it holds both", async () => {
+    await mount();
+    expect(screen.getByText("From / to")).toBeTruthy();
+    expect(screen.queryByText("Payer")).toBeNull();
+  });
+
+  it("calls it Paid to on an expense and Paid by on income", async () => {
+    await mount();
+    open("Co-op feed");
+    expect(field("Edit paid to").value).toBe("Co-op");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    open("Milk");
+    expect(field("Edit paid by").value).toBe("Thomas");
+  });
+
+  it("follows the type when it's changed", async () => {
+    await mount();
+    open("Co-op feed");
+    fireEvent.change(sel("Edit type"), { target: { value: "income" } });
+    expect(field("Edit paid by").value).toBe("Co-op");
+  });
+});
+

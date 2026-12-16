@@ -59,7 +59,7 @@ function disposition(day: MilkDay): string {
   }
   if (day.tank.promised > 0) parts.push(`${gal(day.tank.promised)} promised`);
   if (day.tank.free > 0) parts.push(`${gal(day.tank.free)} in the tank`);
-  if (day.tank.binned > 0) parts.push(`${gal(day.tank.binned)} binned`);
+  if (day.tank.binned > 0) parts.push(`${gal(day.tank.binned)} taken out of stock`);
   return parts.length > 0 ? parts.join(" · ") : "Nothing recorded against it";
 }
 
@@ -172,7 +172,7 @@ export function MilkSection({
               <span className="milk-key milk-key--held" /> In inventory
             </span>
             <span>
-              <span className="milk-key milk-key--binned" /> Discarded
+              <span className="milk-key milk-key--binned" /> Taken out
             </span>
           </div>
 
@@ -186,10 +186,9 @@ export function MilkSection({
             />
             <StatTile
               size="md"
-              tone={summary.discardedGallons > 0 ? "red" : undefined}
               value={summary.discardedGallons}
               unit="gal"
-              label={`Discarded · ${money(summary.discardedCents)} lost`}
+              label={`Taken out · ${money(summary.discardedCents)} not sold`}
             />
           </div>
 
@@ -221,7 +220,7 @@ export function MilkSection({
 
           <p style={{ fontSize: 12, color: "var(--ink-faint)", marginTop: 12, maxWidth: "68ch" }}>
             Milk is pooled, so what a day sold is the tank's; her share of it is her share of that
-            day's milking. Value is her gallons at the milk price today, less anything binned. A
+            day's milking. Value is her gallons at the milk price today, less anything taken out of stock (fed to the calf or the pigs, kept for the house, poured out). A
             pickup that drew from several days at once can't date any one of them, so those are left
             undated.
           </p>

@@ -36,6 +36,7 @@ vi.mock("../lib/auth", () => ({
 vi.mock("../lib/store-data", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/store-data")>()),
   addInventoryBatch: (input: unknown) => addInventoryBatch(input),
+  discardInventory: (input: unknown) => discardInventory(input),
   fetchStoreData: vi.fn(async () => ({
     products: [
       {
@@ -50,10 +51,16 @@ vi.mock("../lib/store-data", async (importOriginal) => ({
         batches: [{ id: 13, product_id: 1, produced_date: "2026-08-04", quantity: 7, reserved: 7, herd_animal_id: null }],
       },
     ],
-    discards: [],
+    discards: discardRows,
     production: [],
   })),
 }));
+
+const discardInventory = vi.fn(async (_input: unknown) => {});
+let discardRows: {
+  id: number; product_id: number; product_name: string; quantity: number; reason: string;
+  batch_produced_date: string | null; auto_remainder?: boolean;
+}[] = [];
 
 /** The herd, and who is milking. Nobody unless a test says so. */
 const cow = (id: string, barn: string) => ({
@@ -170,7 +177,7 @@ describe("Products page", () => {
     expect(link?.textContent).toContain("Forecast");
   });
 
-  it("offers a discard, limited to unreserved stock", async () => {
+  it("offers taking stock out, limited to unreserved stock", async () => {
     const { default: StoreProducts } = await import("./StoreProducts");
     render(
       <MemoryRouter>
@@ -179,17 +186,61 @@ describe("Products page", () => {
     );
     await screen.findAllByText("Milk");
 
-    fireEvent.click(screen.getByRole("button", { name: "discard" }));
-    expect(screen.getByText("Fed to Pigs")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "take out" }));
+    for (const reason of ["Fed to bottle calf", "Kept for the house", "Fed to Pigs", "Poured out"]) {
+      expect(screen.getByRole("option", { name: reason })).toBeTruthy();
+    }
 
     // While the field is empty the form asks for a quantity.
-    expect(screen.getByText(/How much is being thrown out/)).toBeTruthy();
+    expect(screen.getByText(/How much is coming out of stock/)).toBeTruthy();
 
     // 9 on hand, 5 already claimed by an order, so only 4 can go. Trying to
     // throw out 6 is refused before it reaches discard_inventory, which
     // would otherwise raise 'Not enough unreserved inventory'.
-    fireEvent.change(screen.getByRole("spinbutton", { name: "Quantity to discard" }), { target: { value: "6" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Quantity to take out" }), { target: { value: "6" } });
     expect(screen.getByText(/Only 4 unreserved/)).toBeTruthy();
+  });
+
+  it("takes milk out for the bottle calf", async () => {
+    discardInventory.mockClear();
+    const { default: StoreProducts } = await import("./StoreProducts");
+    render(
+      <MemoryRouter>
+        <StoreProducts />
+      </MemoryRouter>,
+    );
+    await screen.findAllByText("Milk");
+
+    fireEvent.click(screen.getByRole("button", { name: "take out" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Quantity to take out" }), { target: { value: "0.5" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Reason" }), { target: { value: "Fed to bottle calf" } });
+    fireEvent.click(screen.getByRole("button", { name: "Take out" }));
+
+    await vi.waitFor(() => expect(discardInventory).toHaveBeenCalledTimes(1));
+    expect(discardInventory.mock.calls[0][0]).toMatchObject({ productId: 1, quantity: 0.5, reason: "Fed to bottle calf" });
+  });
+
+  it("lists what was taken out of stock, marking the automatic leftovers", async () => {
+    discardRows = [
+      { id: 1, product_id: 1, product_name: "Milk", quantity: 0.5, reason: "Fed to bottle calf", batch_produced_date: "2026-12-15" },
+      { id: 2, product_id: 1, product_name: "Milk", quantity: 0.15, reason: "Personal use", batch_produced_date: "2026-12-16", auto_remainder: true },
+    ];
+    try {
+      const { default: StoreProducts } = await import("./StoreProducts");
+      render(
+        <MemoryRouter>
+          <StoreProducts />
+        </MemoryRouter>,
+      );
+      await screen.findByText("Taken out of stock");
+      expect(screen.queryByText("Discarded")).toBeNull();
+      expect(screen.getByText("Fed to bottle calf")).toBeTruthy();
+      expect(screen.getByText(/left over, short of a jar/)).toBeTruthy();
+      // Only the automatic row says so.
+      expect(screen.getAllByText(/left over, short of a jar/)).toHaveLength(1);
+    } finally {
+      discardRows = [];
+    }
   });
 });
 

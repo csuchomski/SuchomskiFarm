@@ -261,7 +261,9 @@ export async function updateProduct(id: number, draft: ProductDraft): Promise<Re
 
 /** The only two the database accepts — discard_inventory raises on anything
  * else. Kept in lockstep with that check deliberately. */
-export const DISCARD_REASONS = ["Fed to Pigs", "Poured out"] as const;
+/** Why stock came off the shelf. The first is the form's default. Must match
+ * the list in public.discard_inventory (088). */
+export const DISCARD_REASONS = ["Fed to bottle calf", "Kept for the house", "Fed to Pigs", "Poured out"] as const;
 export type DiscardReason = (typeof DISCARD_REASONS)[number];
 
 /**
@@ -272,15 +274,15 @@ export type DiscardReason = (typeof DISCARD_REASONS)[number];
  */
 export function validateDiscard(input: { quantity: string; reason: string; available: number }): string | null {
   const raw = input.quantity.trim();
-  if (raw === "") return "How much is being thrown out?";
+  if (raw === "") return "How much is coming out of stock?";
   const qty = Number(raw);
   if (!Number.isFinite(qty)) return "The quantity has to be a number.";
-  if (qty <= 0) return "Discard at least some of it.";
+  if (qty <= 0) return "Take out at least some of it.";
   if (qty > input.available) {
     return `Only ${input.available} unreserved — the rest is promised to an order.`;
   }
   if (!DISCARD_REASONS.includes(input.reason as DiscardReason)) {
-    return `Pick a reason: ${DISCARD_REASONS.join(" or ")}.`;
+    return `Pick a reason: ${DISCARD_REASONS.slice(0, -1).join(", ")} or ${DISCARD_REASONS[DISCARD_REASONS.length - 1]}.`;
   }
   return null;
 }

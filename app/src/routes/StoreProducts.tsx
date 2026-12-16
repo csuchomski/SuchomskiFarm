@@ -183,7 +183,7 @@ export default function StoreProducts() {
   ]);
   const discardView = useTableView(discardsForSelected, [
     { key: "date", value: (d) => d.batch_produced_date },
-    { key: "reason", value: (d) => d.reason },
+    { key: "reason", value: (d) => d.reason, text: (d) => `${d.reason} ${d.auto_remainder ? "left over, short of a jar" : ""}` },
     { key: "quantity", value: (d) => Number(d.quantity) },
   ]);
   const historySpan = (() => {
@@ -496,7 +496,7 @@ export default function StoreProducts() {
                         setSave({ state: "idle" });
                       }}
                     >
-                      {discarding ? "cancel" : "discard"}
+                      {discarding ? "cancel" : "take out"}
                     </button>
                   )}
                 </span>
@@ -505,7 +505,7 @@ export default function StoreProducts() {
               {discarding && (
                 <div className="product-form" style={{ marginTop: 12 }}>
                   <div className="eyebrow" style={{ marginBottom: 8 }}>
-                    Throw out {selected.name.toLowerCase()}
+                    Take {selected.name.toLowerCase()} out of stock
                   </div>
                   <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
                     <label style={{ fontSize: 13 }}>
@@ -518,7 +518,7 @@ export default function StoreProducts() {
                         max={selected.openToShop}
                         step="0.001"
                         inputMode="decimal"
-                        aria-label="Quantity to discard"
+                        aria-label="Quantity to take out"
                         value={discardQty}
                         onChange={(e) => setDiscardQty(e.target.value)}
                       />
@@ -543,11 +543,11 @@ export default function StoreProducts() {
                       disabled={discardProblem !== null || save.state === "saving"}
                       onClick={() => void handleDiscard()}
                     >
-                      {save.state === "saving" ? "Saving…" : "Discard"}
+                      {save.state === "saving" ? "Saving…" : "Take out"}
                     </Button>
                     <span style={{ fontSize: 13, color: "var(--ink-muted)", flexBasis: "100%" }}>
                       {discardProblem ??
-                        `${selected.openToShop} ${selected.unit} unreserved. Stock already promised to an order can't be discarded.`}
+                        `${selected.openToShop} ${selected.unit} unreserved. Stock already promised to an order can't be taken out.`}
                     </span>
                     {save.state === "error" && (
                       <span style={{ fontSize: 13, color: "var(--red)", flexBasis: "100%" }}>{save.message}</span>
@@ -762,9 +762,9 @@ export default function StoreProducts() {
               {discardsForSelected.length > 0 && (
                 <>
                   <div className="eyebrow" style={{ margin: "20px 0 10px" }}>
-                    Discarded
+                    Taken out of stock
                   </div>
-                  <TableFilter view={discardView} label={`Filter ${selected.name} discards`} noun="discards" />
+                  <TableFilter view={discardView} label={`Filter ${selected.name} taken out of stock`} noun="entries" />
                   <GridRow cols="130px 1fr 96px" mobileCols="86px 1fr 66px" as="header">
                     <SortHeader view={discardView} col="date">Batch date</SortHeader>
                     <SortHeader view={discardView} col="reason">Reason</SortHeader>
@@ -773,7 +773,14 @@ export default function StoreProducts() {
                   {discardView.rows.map((d) => (
                     <GridRow cols="130px 1fr 96px" mobileCols="86px 1fr 66px" as="body" className="mono" key={d.id}>
                       <span>{d.batch_produced_date ?? "—"}</span>
-                      <span style={{ color: "var(--ochre)" }}>{d.reason}</span>
+                      <span style={{ color: "var(--ochre)", minWidth: 0 }}>
+                        {d.reason}
+                        {/* Written by the milking itself: what's left of a day
+                            that doesn't fill a jar (see 086). */}
+                        {d.auto_remainder && (
+                          <span style={{ color: "var(--ink-muted)" }}> · left over, short of a jar</span>
+                        )}
+                      </span>
                       <span className="text-right">{d.quantity}</span>
                     </GridRow>
                   ))}

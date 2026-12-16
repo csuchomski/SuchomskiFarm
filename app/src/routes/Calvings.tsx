@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchAnimals, type RealAnimal } from "../lib/herd";
 import { fetchBreedings, sireLabel, isActive as breedingStands, type Breeding } from "../lib/breedings";
 import { fetchBreeds, fetchComposition, fetchOverrides, gestationFor, type GestationInputs } from "../lib/gestation";
@@ -149,6 +149,39 @@ export default function Calvings() {
   const freshens = dam !== null && (dam.purpose === "dairy" || dam.purpose === "dual");
 
   const outcomesFor = (calvingId: string) => outcomes.filter((o) => o.calving_id === calvingId);
+  const howItWent = (c: (typeof calvings)[number]) => {
+    const svc = breedings.find((b) => b.id === c.breeding_event_id);
+    return [
+      svc ? sireLabel(svc, name(svc.sire_id)) : "",
+      readable(c.assistance),
+      c.presentation !== "anterior" ? readable(c.presentation) : "",
+      c.retained_placenta ? "retained placenta" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
+  const view = useTableView(calvings, [
+    { key: "date", value: (c) => c.date },
+    {
+      key: "dam",
+      value: (c) => name(c.dam_id) ?? "Unknown",
+      text: (c) =>
+        `${name(c.dam_id) ?? ""} ${c.is_twin ? "twins" : ""} ${outcomesFor(c.id)
+          .map((o) => `${name(o.calf_animal_id) ?? ""} ${o.sex} ${o.outcome}`)
+          .join(" ")}`,
+    },
+    { key: "how", value: howItWent },
+    {
+      key: "weight",
+      value: (c) => {
+        const w = outcomesFor(c.id)
+          .map((o) => o.birth_weight_lb)
+          .filter((x): x is number => x !== null);
+        return w.length ? Math.max(...w) : null;
+      },
+    },
+    { key: "ease", value: (c) => c.calving_ease },
+  ]);
 
   /**
    * A calf row as it really stands. When it names an animal already on file,
@@ -590,15 +623,16 @@ export default function Calvings() {
             </Callout>
           ) : (
             <>
+              <TableFilter view={view} label="Filter calvings" placeholder="Filter by dam, calf, sire…" noun="calvings" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Date</span>
-                <span>Dam · calves</span>
-                <span className="hide-sm">How it went</span>
-                <span className="hide-sm">Weights</span>
-                <span className="text-right hide-sm">Ease</span>
+                <SortHeader view={view} col="date">Date</SortHeader>
+                <SortHeader view={view} col="dam">Dam · calves</SortHeader>
+                <SortHeader view={view} col="how" className="hide-sm">How it went</SortHeader>
+                <SortHeader view={view} col="weight" className="hide-sm">Weights</SortHeader>
+                <SortHeader view={view} col="ease" className="text-right hide-sm">Ease</SortHeader>
               </GridRow>
 
-              {calvings.map((c) => {
+              {view.rows.map((c) => {
                 const calfRows = outcomesFor(c.id);
                 return (
                   <GridRow key={c.id} cols={COLS} mobileCols={COLS_SM} as="body">
@@ -648,6 +682,7 @@ export default function Calvings() {
                   </GridRow>
                 );
               })}
+              <NoMatches view={view} />
 
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 16 }}>
                 A live calf becomes an animal on <Link to="/animals">Animals</Link>, born on the farm, with its dam

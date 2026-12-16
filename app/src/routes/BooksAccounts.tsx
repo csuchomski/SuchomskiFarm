@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchBooksData, typeMap, type BooksData } from "../lib/books-data";
 import { accountBalances } from "../lib/books-report";
 import { createAccount, deleteAccount, saveAccount, validateAccount, type AccountDraft } from "../lib/ledger-accounts";
@@ -83,6 +83,13 @@ export default function BooksAccounts() {
   // every business's accounts and not just this one's.
   const takenNames = useMemo(() => (data ? data.accounts.map((a) => a.name) : []), [data]);
   const idByName = useMemo(() => new Map(accounts.map((a) => [a.name.trim(), a.id])), [accounts]);
+  const view = useTableView(rows, [
+    { key: "account", value: (r) => r.account },
+    { key: "opening", value: (r) => r.opening },
+    { key: "movement", value: (r) => r.movement },
+    { key: "entries", value: (r) => r.entries },
+    { key: "balance", value: (r) => r.balance },
+  ]);
 
   const newProblem = adding ? validateAccount({ draft: newDraft, takenNames }) : null;
   const editingAccount = accounts.find((a) => a.id === editingId) ?? null;
@@ -213,15 +220,16 @@ export default function BooksAccounts() {
             </Callout>
           ) : (
             <>
+              <TableFilter view={view} label="Filter accounts" noun="accounts" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Account</span>
-                <span className="text-right hide-sm">Opening</span>
-                <span className="text-right">Movement</span>
-                <span className="text-right hide-sm">Entries</span>
-                <span className="text-right">Balance</span>
+                <SortHeader view={view} col="account">Account</SortHeader>
+                <SortHeader view={view} col="opening" className="text-right hide-sm">Opening</SortHeader>
+                <SortHeader view={view} col="movement" className="text-right">Movement</SortHeader>
+                <SortHeader view={view} col="entries" className="text-right hide-sm">Entries</SortHeader>
+                <SortHeader view={view} col="balance" className="text-right">Balance</SortHeader>
               </GridRow>
 
-              {rows.map((r) => {
+              {view.rows.map((r) => {
                 const id = idByName.get(r.account) ?? null;
                 return (
                   <div key={r.account}>
@@ -394,6 +402,7 @@ export default function BooksAccounts() {
                   </div>
                 );
               })}
+              <NoMatches view={view} />
 
               {unlisted.length > 0 && (
                 <div style={{ paddingTop: 16 }}>

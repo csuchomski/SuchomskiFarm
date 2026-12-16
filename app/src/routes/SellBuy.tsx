@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, StatTile } from "../components/ui";
+import { Button, Callout, NoMatches, SortHeader, StatTile, TableFilter, useTableView } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
 import { fetchAnimals, type RealAnimal } from "../lib/herd";
 import { fetchWeighings } from "../lib/grazing";
@@ -856,6 +856,15 @@ function GainChart({
   /** Which point the pointer or the arrow keys are on. Null is not hovering. */
   const [at, setAt] = useState<number | null>(null);
   const narrow = useNarrow();
+  // The figures under the chart read by weight unless a heading is picked.
+  const figures = useTableView(points, [
+    { key: "weight", value: (p) => p.weightLb, text: (p) => `${p.weightLb} lb` },
+    { key: "days", value: (p) => (p.days === null ? null : Math.round(p.days)) },
+    { key: "price", value: cwtAt },
+    { key: "worth", value: (p) => p.value },
+    { key: "next", value: (p) => p.marginalVog },
+    { key: "margin", value: (p) => p.margin },
+  ]);
 
   // Two geometries, not one scaled down. Everything in an SVG scales with its
   // viewBox, so a 720-wide chart in a 330px phone column renders its 11px
@@ -1142,20 +1151,21 @@ function GainChart({
           and for anyone who wants to read down them rather than hunt. */}
       <details className="sb-figures">
         <summary>The figures behind the line</summary>
+        <TableFilter view={figures} label="Filter the figures" placeholder="Filter by weight…" noun="weights" />
         <div className="sb-figures__scroll">
           <table className="sb-table sb-table--read">
             <thead>
               <tr>
-                <th scope="col">Weight</th>
-                <th scope="col">Days out</th>
-                <th scope="col">Price</th>
-                <th scope="col">Worth</th>
-                <th scope="col">Next 10 lb</th>
-                <th scope="col">Margin</th>
+                <th scope="col"><SortHeader view={figures} col="weight">Weight</SortHeader></th>
+                <th scope="col"><SortHeader view={figures} col="days">Days out</SortHeader></th>
+                <th scope="col"><SortHeader view={figures} col="price">Price</SortHeader></th>
+                <th scope="col"><SortHeader view={figures} col="worth">Worth</SortHeader></th>
+                <th scope="col"><SortHeader view={figures} col="next">Next 10 lb</SortHeader></th>
+                <th scope="col"><SortHeader view={figures} col="margin">Margin</SortHeader></th>
               </tr>
             </thead>
             <tbody>
-              {points.map((p) => (
+              {figures.rows.map((p) => (
                 <tr key={p.weightLb} className={window_?.weightLb === p.weightLb ? "sb-row--peak" : undefined}>
                   <th scope="row" className="mono">{p.weightLb} lb</th>
                   <td className="mono">{p.days === null ? "—" : Math.round(p.days)}</td>
@@ -1167,6 +1177,7 @@ function GainChart({
               ))}
             </tbody>
           </table>
+          <NoMatches view={figures} />
         </div>
       </details>
     </figure>

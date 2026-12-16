@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast, RowMenu } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, RowMenu, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchStoreData, type ProductWithInventory } from "../lib/store-data";
 import { customerName, fetchCustomers, type Customer } from "../lib/orders";
 import {
@@ -128,6 +128,19 @@ export default function StoreSchedules() {
   const active = schedules.filter(isActive);
   const cancelledCount = schedules.length - active.length;
   const visible = showCancelled ? schedules : active;
+  const view = useTableView(visible, [
+    {
+      key: "who",
+      value: (s) => customerName(customerById.get(s.customer_id)),
+      text: (s) =>
+        `${customerName(customerById.get(s.customer_id))} ${productById.get(s.product_id)?.name ?? ""} ${s.note} ${
+          s.own_jars ? "own jars" : ""
+        }`,
+    },
+    // Sunday first, the way the week runs.
+    { key: "day", value: (s) => WEEKDAYS.indexOf(s.day as Weekday), text: (s) => s.day },
+    { key: "next", value: (s) => (isActive(s) ? nextPickup(s, todayIso()) : null) },
+  ]);
 
   const held = active.filter((s) => isHeld(s, today));
   const heldUnits = held.reduce((sum, s) => sum + Number(s.quantity), 0);
@@ -333,15 +346,16 @@ export default function StoreSchedules() {
                 )}
               </div>
 
+              <TableFilter view={view} label="Filter weekly pickups" noun="weekly orders" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Customer · weekly order</span>
-                <span className="hide-sm">Every</span>
-                <span>Next</span>
+                <SortHeader view={view} col="who">Customer · weekly order</SortHeader>
+                <SortHeader view={view} col="day" className="hide-sm">Every</SortHeader>
+                <SortHeader view={view} col="next">Next</SortHeader>
                 <span className="hide-sm" />
                 <span className="hide-sm" />
               </GridRow>
 
-              {visible.map((s) => {
+              {view.rows.map((s) => {
                 const c = customerById.get(s.customer_id);
                 const p = productById.get(s.product_id);
                 const next = nextPickup(s, today);
@@ -604,6 +618,7 @@ export default function StoreSchedules() {
                 );
               })}
 
+              <NoMatches view={view} />
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 16 }}>
                 "Picked up" records that week's pickup with how it was paid, the same as{" "}
                 <Link to="/store/orders">Orders</Link>, and moves the next one to the following week. The ⋯ menu skips

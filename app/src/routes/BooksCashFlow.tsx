@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Callout, GridRow, StatTile } from "../components/ui";
+import { Callout, GridRow, StatTile, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchBooksData, typeMap, type BooksData } from "../lib/books-data";
 import { accountBalances } from "../lib/books-report";
 import { buildForecast } from "../lib/forecast";
@@ -193,6 +193,19 @@ export default function BooksCashFlow() {
   const closing = forecast.weeks.length ? forecast.weeks[forecast.weeks.length - 1].closing : cashNow;
   const nothingComing = committedIn === 0 && forecast.totalExpected === 0;
 
+  const weekView = useTableView(forecast.weeks, [
+    { key: "week", value: (w) => w.start, text: (w) => weekLabel(w.start, w.end) },
+    { key: "standing", value: (w) => w.standing },
+    { key: "reserved", value: (w) => w.reserved },
+    { key: "payments", value: (w) => w.payments },
+    { key: "net", value: (w) => w.net },
+    { key: "closing", value: (w) => w.closing },
+  ]);
+  const accountView = useTableView(balances, [
+    { key: "account", value: (b) => b.account },
+    { key: "balance", value: (b) => b.balance },
+  ]);
+
   return (
     <OpsShell searchPlaceholder="A week…">
       <PageHeader eyebrow={business ? `${business.name} · books` : "Books"} title="Cash flow" />
@@ -256,16 +269,17 @@ export default function BooksCashFlow() {
                 what is owed on reserved orders.
               </p>
 
+              <TableFilter view={weekView} label="Filter weeks" placeholder="Filter by week…" noun="weeks" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Week</span>
-                <span className="text-right hide-sm">Standing</span>
-                <span className="text-right hide-sm">Orders</span>
-                <span className="text-right hide-sm">Out</span>
-                <span className="text-right">Net</span>
-                <span className="text-right">Cash after</span>
+                <SortHeader view={weekView} col="week">Week</SortHeader>
+                <SortHeader view={weekView} col="standing" className="text-right hide-sm">Standing</SortHeader>
+                <SortHeader view={weekView} col="reserved" className="text-right hide-sm">Orders</SortHeader>
+                <SortHeader view={weekView} col="payments" className="text-right hide-sm">Out</SortHeader>
+                <SortHeader view={weekView} col="net" className="text-right">Net</SortHeader>
+                <SortHeader view={weekView} col="closing" className="text-right">Cash after</SortHeader>
               </GridRow>
 
-              {forecast.weeks.map((w) => (
+              {weekView.rows.map((w) => (
                 /* Only the week it *first* goes under is marked. Tinting
                    every negative week turns thirteen rows into one block and
                    hides the one you can still do something about. */
@@ -303,6 +317,7 @@ export default function BooksCashFlow() {
                   </span>
                 </GridRow>
               ))}
+              <NoMatches view={weekView} />
 
               {/* ── what the figures rest on ── */}
               <div className="serif" style={{ fontSize: 21, margin: "32px 0 12px" }}>
@@ -361,12 +376,13 @@ export default function BooksCashFlow() {
                 Where it sits today
               </div>
 
+              <TableFilter view={accountView} label="Filter accounts" noun="accounts" />
               <GridRow cols={ACC_COLS} as="header">
-                <span>Account</span>
-                <span className="text-right">Balance</span>
+                <SortHeader view={accountView} col="account">Account</SortHeader>
+                <SortHeader view={accountView} col="balance" className="text-right">Balance</SortHeader>
               </GridRow>
 
-              {balances.map((b) => (
+              {accountView.rows.map((b) => (
                 <GridRow key={b.account} cols={ACC_COLS} as="body">
                   <span style={{ minWidth: 0, fontSize: 15 }}>
                     {b.account}
@@ -382,6 +398,7 @@ export default function BooksCashFlow() {
                   </span>
                 </GridRow>
               ))}
+              <NoMatches view={accountView} />
 
               <GridRow cols={ACC_COLS} as="body">
                 <span style={{ fontSize: 15, fontWeight: 500 }}>Cash on hand</span>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { EarTag, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { EarTag, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { animalPath, fetchAnimals, type RealAnimal } from "../lib/herd";
 import { fetchProductionRecords } from "../lib/milkings";
 import { fetchLactations } from "../lib/lactations";
@@ -140,6 +140,14 @@ export default function Depreciation() {
   const herdChargeCents = annual === null ? null : annual * rows.length;
   const carriedCents = rows.reduce((sum, r) => sum + (r.marked?.valueCents ?? 0), 0);
   const markedCount = rows.filter((r) => r.marked !== null).length;
+
+  const view = useTableView(rows, [
+    { key: "tag", value: (r) => r.animal.ear_tag },
+    { key: "cow", value: (r) => nameOf(r.animal) },
+    { key: "cwt", value: (r) => r.perCwt },
+    { key: "carrying", value: (r) => r.carrying },
+    { key: "marked", value: (r) => r.marked?.valueCents ?? null },
+  ]);
 
   const act = async (what: () => Promise<string>) => {
     setBusy(true);
@@ -301,15 +309,16 @@ export default function Depreciation() {
             </div>
           )}
 
+          <TableFilter view={view} label="Filter cows" placeholder="Filter by tag or name…" noun="cows" />
           <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-            <span>Tag</span>
-            <span>Cow</span>
-            <span className="text-right">Per cwt</span>
-            <span className="text-right hide-sm">Carrying</span>
-            <span className="text-right hide-sm">Marked</span>
+            <SortHeader view={view} col="tag">Tag</SortHeader>
+            <SortHeader view={view} col="cow">Cow</SortHeader>
+            <SortHeader view={view} col="cwt" className="text-right">Per cwt</SortHeader>
+            <SortHeader view={view} col="carrying" className="text-right hide-sm">Carrying</SortHeader>
+            <SortHeader view={view} col="marked" className="text-right hide-sm">Marked</SortHeader>
           </GridRow>
 
-          {rows.map((r) => (
+          {view.rows.map((r) => (
             <GridRow key={r.animal.id} cols={COLS} mobileCols={COLS_SM} as="body">
               <EarTag tag={r.animal.ear_tag} accent="herd" />
               <span style={{ minWidth: 0 }}>
@@ -354,6 +363,7 @@ export default function Depreciation() {
               </span>
             </GridRow>
           ))}
+          <NoMatches view={view} />
 
           {rows.length === 0 && (
             <p style={{ fontSize: 14, color: "var(--ink-muted)", padding: "16px 8px" }}>

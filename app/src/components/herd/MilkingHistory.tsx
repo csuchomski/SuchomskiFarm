@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Button, GridRow } from "../ui";
+import { Button, GridRow, SortHeader, TableFilter, useTableView } from "../ui";
+import { sortRows, type TableColumn } from "../../lib/table-view";
 import type { RealAnimal } from "../../lib/herd";
 import type { RealLactation } from "../../lib/lactations";
 import {
@@ -109,7 +110,25 @@ export function MilkingHistory({
   );
   const lactation = lactations.find((l) => l.id === lactationId) ?? null;
 
-  const history = milkingHistory({ records, todayIso: today, range, animalId: animalId || null, lactation });
+  // Filtering by words (a cow, a note) happens before the range and the
+  // grouping, so the summary counts what's shown. Sorting orders the
+  // milkings inside each day; the days stay newest first.
+  const columns: TableColumn<RealProductionRecord>[] = [
+    { key: "time", value: (r) => r.milked_at ?? null, text: (r) => milkingTimeLabel(r.milked_at) ?? "no time" },
+    { key: "cow", value: (r) => cowName(byId.get(r.animal_id)) },
+    { key: "qty", value: (r) => Number(r.quantity) },
+    { key: "note", value: (r) => r.note ?? "" },
+  ];
+  const view = useTableView(records, columns, { minRowsForFilter: 1 });
+  const filtering = view.query.trim() !== "";
+  const grouped = milkingHistory({ records: view.rows, todayIso: today, range, animalId: animalId || null, lactation });
+  const history = {
+    ...grouped,
+    days: grouped.days
+      // A day with nothing matching isn't a day with nothing recorded.
+      .filter((d) => !filtering || d.records.length > 0)
+      .map((d) => ({ ...d, records: view.sort ? sortRows(d.records, columns, view.sort) : d.records })),
+  };
 
   const lactationLabel = (l: RealLactation) =>
     `${animalId ? "" : `${cowName(byId.get(l.animal_id))} · `}lactation ${l.lactation_number} · ${shortDate(l.fresh_date)}` +
@@ -237,9 +256,13 @@ export function MilkingHistory({
         </label>
       </div>
 
+      <TableFilter view={view} label="Filter milkings" placeholder="Filter by cow or note…" noun="milkings" />
+
       <p className="milking-summary mono">
         {history.milkings === 0
-          ? "No milkings in this range."
+          ? filtering
+            ? `No milkings in this range match “${view.query.trim()}”.`
+            : "No milkings in this range."
           : `${history.total} ${unit} · ${history.milkings} milking${history.milkings === 1 ? "" : "s"} over ${
               history.daysMilked
             } day${history.daysMilked === 1 ? "" : "s"} · ${history.perDay} ${unit} a day`}
@@ -247,10 +270,10 @@ export function MilkingHistory({
 
       {history.days.length > 0 && (
         <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-          <span>Time</span>
-          <span>Cow</span>
-          <span className="text-right">{unit || "Amount"}</span>
-          <span className="hide-sm">Note</span>
+          <SortHeader view={view} col="time">Time</SortHeader>
+          <SortHeader view={view} col="cow">Cow</SortHeader>
+          <SortHeader view={view} col="qty" className="text-right">{unit || "Amount"}</SortHeader>
+          <SortHeader view={view} col="note" className="hide-sm">Note</SortHeader>
           <span />
         </GridRow>
       )}

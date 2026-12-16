@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Callout, EarTag, GridRow, Pill, StatTile } from "../components/ui";
+import { Callout, EarTag, GridRow, NoMatches, Pill, SortHeader, StatTile, TableFilter, useTableView } from "../components/ui";
 import { animalPath, fetchAnimals, herdOnly, type RealAnimal } from "../lib/herd";
 import {
   fetchConditions,
@@ -94,6 +94,16 @@ export default function Genetics() {
   const a2 = markerSpread(markers, "BETA_CASEIN");
   const a2a2 = a2.find((g) => g.genotype === "A2A2")?.count ?? 0;
   const tested = new Set(markers.map((m) => m.animal_id)).size;
+
+  const markerOf = (id: string, code: string) =>
+    markers.find((m) => m.animal_id === id && m.marker_code === code)?.genotype ?? null;
+  const view = useTableView(resident, [
+    { key: "tag", value: (a) => a.ear_tag },
+    { key: "name", value: (a) => a.barn_name || `Tag ${a.ear_tag}` },
+    { key: "beta", value: (a) => markerOf(a.id, "BETA_CASEIN") },
+    { key: "kappa", value: (a) => markerOf(a.id, "KAPPA_CASEIN") },
+    { key: "red", value: (a) => markerOf(a.id, "RED_FACTOR") },
+  ]);
 
   return (
     <OpsShell searchPlaceholder="A cow, a marker…">
@@ -205,14 +215,15 @@ export default function Genetics() {
             </Callout>
           ) : (
             <>
+              <TableFilter view={view} label="Filter markers" placeholder="Filter by animal or genotype…" noun="animals" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Tag</span>
-                <span>Animal</span>
-                <span>Beta casein</span>
-                <span className="hide-sm">Kappa casein</span>
-                <span className="hide-sm">Red factor</span>
+                <SortHeader view={view} col="tag">Tag</SortHeader>
+                <SortHeader view={view} col="name">Animal</SortHeader>
+                <SortHeader view={view} col="beta">Beta casein</SortHeader>
+                <SortHeader view={view} col="kappa" className="hide-sm">Kappa casein</SortHeader>
+                <SortHeader view={view} col="red" className="hide-sm">Red factor</SortHeader>
               </GridRow>
-              {resident.map((a) => {
+              {view.rows.map((a) => {
                 const of = (code: string) => markers.find((m) => m.animal_id === a.id && m.marker_code === code);
                 const beta = of("BETA_CASEIN");
                 return (
@@ -235,6 +246,7 @@ export default function Genetics() {
                   </Link>
                 );
               })}
+              <NoMatches view={view} />
 
               <div className="marker-spreads">
                 {MARKERS.map((m) => {

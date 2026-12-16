@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Callout, GridRow, StatTile } from "../components/ui";
+import { Callout, GridRow, StatTile, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchBooksData, summarise, typeMap, type BooksData } from "../lib/books-data";
 import { byCategory, byMonth, inRange, monthLabel, monthsBack } from "../lib/books-report";
 import { useWorkspace } from "../lib/workspace";
@@ -72,6 +72,13 @@ export default function BooksReports() {
 
   const totals = summarise(scoped, types);
   const monthRows = useMemo(() => byMonth(scoped, types), [scoped, types]);
+  const monthView = useTableView(monthRows, [
+    { key: "month", value: (m) => m.month, text: (m) => monthLabel(m.month) },
+    { key: "income", value: (m) => m.income },
+    { key: "expenses", value: (m) => m.expenses },
+    { key: "net", value: (m) => (m.entries ? m.net : null) },
+    { key: "entries", value: (m) => m.entries },
+  ]);
   const categories = useMemo(() => byCategory(scoped, types), [scoped, types]);
 
   const income = categories.filter((c) => c.direction === "income");
@@ -123,15 +130,16 @@ export default function BooksReports() {
                 By month
               </div>
 
+              <TableFilter view={monthView} label="Filter months" placeholder="Filter by month…" noun="months" />
               <GridRow cols={MONTH_COLS} mobileCols={MONTH_COLS_SM} as="header">
-                <span>Month</span>
-                <span className="text-right">In</span>
-                <span className="text-right">Out</span>
-                <span className="text-right hide-sm">Net</span>
-                <span className="text-right hide-sm">#</span>
+                <SortHeader view={monthView} col="month">Month</SortHeader>
+                <SortHeader view={monthView} col="income" className="text-right">In</SortHeader>
+                <SortHeader view={monthView} col="expenses" className="text-right">Out</SortHeader>
+                <SortHeader view={monthView} col="net" className="text-right hide-sm">Net</SortHeader>
+                <SortHeader view={monthView} col="entries" className="text-right hide-sm">#</SortHeader>
               </GridRow>
 
-              {monthRows.map((m) => (
+              {monthView.rows.map((m) => (
                 <GridRow key={m.month} cols={MONTH_COLS} mobileCols={MONTH_COLS_SM} as="body" highlight={m.entries === 0}>
                   <span style={{ minWidth: 0 }}>
                     <span style={{ fontSize: 15 }}>{monthLabel(m.month)}</span>
@@ -152,6 +160,7 @@ export default function BooksReports() {
                   </span>
                 </GridRow>
               ))}
+              <NoMatches view={monthView} />
 
               {/* ── by category ── */}
               <div className="report-columns">
@@ -200,17 +209,23 @@ function CategoryTable({
   total: number;
   empty: string;
 }) {
+  const view = useTableView(rows, [
+    { key: "category", value: (r) => r.category },
+    { key: "total", value: (r) => r.total },
+    { key: "entries", value: (r) => r.entries },
+  ]);
   if (rows.length === 0) {
     return <p style={{ fontSize: 13, color: "var(--ink-muted)" }}>{empty}</p>;
   }
   return (
     <>
+      <TableFilter view={view} label="Filter categories" noun="categories" />
       <GridRow cols={CAT_COLS} as="header">
-        <span>Category</span>
-        <span className="text-right">Total</span>
-        <span className="text-right">#</span>
+        <SortHeader view={view} col="category">Category</SortHeader>
+        <SortHeader view={view} col="total" className="text-right">Total</SortHeader>
+        <SortHeader view={view} col="entries" className="text-right">#</SortHeader>
       </GridRow>
-      {rows.map((r) => (
+      {view.rows.map((r) => (
         <GridRow key={r.category} cols={CAT_COLS} as="body">
           <span style={{ minWidth: 0 }}>
             <span style={{ fontSize: 15 }}>{r.category}</span>
@@ -224,6 +239,7 @@ function CategoryTable({
           </span>
         </GridRow>
       ))}
+      <NoMatches view={view} />
     </>
   );
 }

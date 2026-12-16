@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
 import {
   deleteMove,
@@ -264,6 +264,28 @@ export default function Rotation() {
 
   const nameOf = (id: string) =>
     load.state === "ok" ? (load.paddocks.find((p) => p.id === id)?.name ?? "a paddock") : "a paddock";
+
+  // One filter and one sort for every round's stays. Each round keeps its
+  // place; the stays sort within it, and a round with none left to show is
+  // hidden while a filter is typed.
+  const allStays = useMemo(() => rounds.flatMap((r) => r.stays), [rounds]);
+  const stayView = useTableView(allStays, [
+    { key: "paddock", value: (st) => nameOf(st.paddockId), text: (st) => `${nameOf(st.paddockId)} ${stayNote(st)}` },
+    { key: "rest", value: (st) => st.restBeforeDays },
+    { key: "dates", value: (st) => st.enteredAt, text: (st) => spanLabel(st.enteredAt, st.exitedAt) },
+    { key: "days", value: (st) => st.days },
+  ]);
+  const shownStays = useMemo(() => {
+    const roundOf = new Map<Stay, string>();
+    for (const r of rounds) for (const st of r.stays) roundOf.set(st, r.round.id);
+    const by = new Map<string, Stay[]>();
+    for (const st of stayView.rows) {
+      const id = roundOf.get(st)!;
+      by.set(id, [...(by.get(id) ?? []), st]);
+    }
+    return by;
+  }, [rounds, stayView.rows]);
+  const filtering = stayView.query.trim() !== "";
 
   const num = (s: string): number | null => {
     const t = s.trim();
@@ -551,7 +573,14 @@ export default function Rotation() {
             </section>
           )}
 
-          {rounds.map((round) => (
+          {rounds.length > 0 && (
+            <TableFilter view={stayView} label="Filter stays" placeholder="Filter by paddock or date…" noun="stays" />
+          )}
+          <NoMatches view={stayView} />
+
+          {rounds
+            .filter((round) => !filtering || shownStays.has(round.round.id))
+            .map((round) => (
             <section key={round.round.id} className="rot-round">
               <div className="rot-round__head">
                 <span className="serif rot-round__n">{roundLabel(round)}</span>
@@ -596,13 +625,13 @@ export default function Rotation() {
               )}
 
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Paddock</span>
-                <span>Rest before</span>
-                <span className="hide-sm">Dates</span>
-                <span className="text-right hide-sm">Days</span>
+                <SortHeader view={stayView} col="paddock">Paddock</SortHeader>
+                <SortHeader view={stayView} col="rest">Rest before</SortHeader>
+                <SortHeader view={stayView} col="dates" className="hide-sm">Dates</SortHeader>
+                <SortHeader view={stayView} col="days" className="text-right hide-sm">Days</SortHeader>
               </GridRow>
 
-              {round.stays.map((stay) => {
+              {(shownStays.get(round.round.id) ?? []).map((stay) => {
                 const key = stay.enteredAt + stay.paddockId;
                 const open = openStay === key;
                 return (

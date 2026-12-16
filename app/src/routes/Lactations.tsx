@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Callout, EarTag, GridRow, Pill, StatTile } from "../components/ui";
+import { Callout, EarTag, GridRow, Pill, StatTile, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { animalPath, fetchAnimals, isDairy, milkingHerd, type RealAnimal } from "../lib/herd";
 import {
   byFreshDateDesc,
@@ -86,6 +86,27 @@ export default function Lactations() {
     (a) => a.record_type !== "reference" && a.sex === "female" && a.class !== "calf" && !isDairy(a),
   );
 
+  const statusWord = (l: (typeof lactations)[number]) => {
+    const s = statusOf(l);
+    return s === "in-milk" ? "In milk" : s === "dry" ? "Dry" : "Scheduled";
+  };
+  const view = useTableView(lactations, [
+    { key: "tag", value: (l) => byId.get(l.animal_id)?.ear_tag ?? null },
+    {
+      key: "name",
+      value: (l) => {
+        const a = byId.get(l.animal_id);
+        return a?.barn_name ?? (a ? `Tag ${a.ear_tag}` : "Unknown animal");
+      },
+    },
+    { key: "number", value: (l) => l.lactation_number },
+    { key: "fresh", value: (l) => l.fresh_date },
+    { key: "dry", value: (l) => l.dry_off_date },
+    { key: "dim", value: (l) => daysInMilk(l) },
+    { key: "milk", value: (l) => milkForLactation(l, records) || null },
+    { key: "status", value: statusWord },
+  ]);
+
   return (
     <OpsShell searchPlaceholder="A cow, a lactation…">
       <PageHeader
@@ -142,18 +163,19 @@ export default function Lactations() {
             </div>
           ) : (
             <div style={{ marginTop: 24 }}>
+              <TableFilter view={view} label="Filter lactations" noun="lactations" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Tag</span>
-                <span>Animal</span>
-                <span className="text-right hide-sm">№</span>
-                <span className="hide-sm">Fresh</span>
-                <span className="hide-sm">Dry off</span>
-                <span className="text-right">DIM</span>
-                <span className="text-right hide-sm">Milk · peak</span>
-                <span>Status</span>
+                <SortHeader view={view} col="tag">Tag</SortHeader>
+                <SortHeader view={view} col="name">Animal</SortHeader>
+                <SortHeader view={view} col="number" className="text-right hide-sm">№</SortHeader>
+                <SortHeader view={view} col="fresh" className="hide-sm">Fresh</SortHeader>
+                <SortHeader view={view} col="dry" className="hide-sm">Dry off</SortHeader>
+                <SortHeader view={view} col="dim" className="text-right">DIM</SortHeader>
+                <SortHeader view={view} col="milk" className="text-right hide-sm">Milk · peak</SortHeader>
+                <SortHeader view={view} col="status">Status</SortHeader>
               </GridRow>
 
-              {lactations.map((l) => {
+              {view.rows.map((l) => {
                 const animal = byId.get(l.animal_id);
                 const status = statusOf(l);
                 return (
@@ -191,13 +213,14 @@ export default function Lactations() {
                       </span>
                       <span>
                         <Pill variant={status === "in-milk" ? "outline-green" : "neutral"}>
-                          {status === "in-milk" ? "In milk" : status === "dry" ? "Dry" : "Scheduled"}
+                          {statusWord(l)}
                         </Pill>
                       </span>
                     </GridRow>
                   </Link>
                 );
               })}
+              <NoMatches view={view} />
             </div>
           )}
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
+import { sortRows, type TableColumn } from "../lib/table-view";
 import { animalPath, type RealAnimal } from "../lib/herd";
 import { fetchSemenLots, type SemenLot } from "../lib/sires";
 import {
@@ -206,6 +207,47 @@ export default function Breedings() {
   const standing = breedings.filter(isActive);
   const strawsLeft = lots.reduce((s, l) => s + (l.active ? l.straws_remaining : 0), 0);
   const spent = [...costs.values()].reduce((s, n) => s + n, 0);
+
+  // Services sort inside each season by the headings; with no sort they read
+  // newest first, as before.
+  const dueFor = (b: Breeding) => {
+    const check = latestCheck(checks, b.id);
+    if (b.voided || check?.result === "open" || check?.result === "aborted") return null;
+    const dam = byId.get(b.animal_id);
+    return dam ? dueDate(b.date, gestationFor(dam, gestation)?.days) : null;
+  };
+  const serviceColumns: TableColumn<Breeding>[] = [
+    { key: "date", value: (b) => b.date },
+    { key: "sire", value: (b) => sireLabel(b, name(b.sire_id)) },
+    { key: "checked", value: (b) => latestCheck(checks, b.id)?.result ?? null },
+    { key: "due", value: dueFor },
+    { key: "cost", value: (b) => costs.get(b.id) ?? null },
+  ];
+  const serviceSort = useTableView(breedings, serviceColumns);
+  const servicesInOrder = (ids: string[]) => {
+    const list = ids.map((id) => byBreedingId.get(id)).filter((b): b is Breeding => b !== undefined);
+    return serviceSort.sort ? sortRows(list, serviceColumns, serviceSort.sort) : list.reverse();
+  };
+  // The filter finds cows: by name, tag, class, where she stands, or a sire
+  // she was bred to.
+  const cowView = useTableView(cows, [
+    {
+      key: "cow",
+      value: ({ cow }) => nameOfCow(cow),
+      text: ({ cow, seasons }) =>
+        [
+          nameOfCow(cow),
+          cow.ear_tag,
+          cow.class,
+          ...seasons.flatMap((s) =>
+            s.services.map((svc) => {
+              const b = byBreedingId.get(svc.id);
+              return b ? sireLabel(b, name(b.sire_id)) : "";
+            }),
+          ),
+        ].join(" "),
+    },
+  ]);
 
   /** One service: the row, and the check and void forms it opens. Lifted out
    *  of the old flat map so the same markup can sit three levels down. */
@@ -827,16 +869,17 @@ export default function Breedings() {
             </Callout>
           ) : (
             <>
+              <TableFilter view={cowView} label="Filter cows" placeholder="Filter by cow, tag or sire…" noun="cows" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Date</span>
-                <span>Cow · bull</span>
-                <span className="hide-sm">Checked</span>
-                <span className="hide-sm">Due</span>
-                <span className="text-right">Cost</span>
+                <SortHeader view={serviceSort} col="date">Date</SortHeader>
+                <SortHeader view={serviceSort} col="sire">Cow · bull</SortHeader>
+                <SortHeader view={serviceSort} col="checked" className="hide-sm">Checked</SortHeader>
+                <SortHeader view={serviceSort} col="due" className="hide-sm">Due</SortHeader>
+                <SortHeader view={serviceSort} col="cost" className="text-right">Cost</SortHeader>
                 <span className="text-right hide-sm">Actions</span>
               </GridRow>
 
-              {cows.map(({ cow, input, seasons }) => {
+              {cowView.rows.map(({ cow, input, seasons }) => {
                 const open = seasons[seasons.length - 1];
                 const status = nextBreeding(open, {
                   today: repro.today,
@@ -913,18 +956,14 @@ export default function Breedings() {
                             ) : (
                               <>
                                 <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                                  <span>Date</span>
-                                  <span>Sire</span>
-                                  <span className="hide-sm">Checked</span>
-                                  <span className="hide-sm">Due</span>
-                                  <span className="text-right">Cost</span>
+                                  <SortHeader view={serviceSort} col="date">Date</SortHeader>
+                                  <SortHeader view={serviceSort} col="sire">Sire</SortHeader>
+                                  <SortHeader view={serviceSort} col="checked" className="hide-sm">Checked</SortHeader>
+                                  <SortHeader view={serviceSort} col="due" className="hide-sm">Due</SortHeader>
+                                  <SortHeader view={serviceSort} col="cost" className="text-right">Cost</SortHeader>
                                   <span className="text-right hide-sm">Actions</span>
                                 </GridRow>
-                                {[...season.services].reverse().map((svc) => {
-                                  const b = byBreedingId.get(svc.id);
-                                  if (!b) return null;
-                                  return renderService(b);
-                                })}
+                                {servicesInOrder(season.services.map((svc) => svc.id)).map((b) => renderService(b))}
                               </>
                             )}
                           </div>
@@ -934,6 +973,7 @@ export default function Breedings() {
                   </div>
                 );
               })}
+              <NoMatches view={cowView} />
 
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 16 }}>
                 A service number counts from her last calving, not from the beginning — she's on{" "}

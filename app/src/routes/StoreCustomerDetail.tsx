@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, InfoTip, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, InfoTip, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchCustomers, fetchOrders, customerName, type Customer, type RealOrder } from "../lib/orders";
 import {
   deleteCustomer,
@@ -147,7 +147,6 @@ export default function StoreCustomerDetail() {
   );
 
   const past = orders.filter((o) => o.picked_up_date || o.cancelled_date);
-  const days = useMemo(() => groupByDate(past as CustomerOrder[]), [past]);
 
   const jarsHeld = load.state === "ok" ? load.jarsHeld : 0;
   const jarLines = load.state === "ok" ? load.jarLines : EMPTY_LINES;
@@ -168,6 +167,21 @@ export default function StoreCustomerDetail() {
     if (line.kind === "return") return "Returned";
     return "Count set";
   };
+
+  const jarView = useTableView(jarLines, [
+    { key: "what", value: (line) => jarLineWords(line) },
+    { key: "when", value: (line) => line.at, text: (line) => new Date(line.at).toLocaleDateString() },
+    { key: "jars", value: (line) => line.change },
+  ]);
+  // Filtered and sorted before it's grouped by day, so a sort orders the
+  // orders within each day and the days stay newest first.
+  const historyView = useTableView(past as CustomerOrder[], [
+    { key: "product", value: (o) => productName(o.product_id) },
+    { key: "qty", value: (o) => Number(o.quantity) },
+    { key: "paid", value: (o) => (o.cancelled_date ? "cancelled" : (o.payment_method ?? "")) },
+    { key: "total", value: (o) => (o.cancelled_date || o.total_cost === null ? null : Number(o.total_cost)) },
+  ]);
+  const days = groupByDate(historyView.rows);
 
   const access = load.state === "ok" ? load.access : null;
   const handleAccess = async (status: "approved" | "declined") => {
@@ -547,12 +561,13 @@ export default function StoreCustomerDetail() {
               )}
               {jarLines.length > 0 && showJarHistory && (
                 <div style={{ marginTop: 8 }} role="group" aria-label="Jar history">
+                  <TableFilter view={jarView} label="Filter jar history" noun="lines" />
                   <GridRow cols={JAR_COLS} mobileCols={JAR_COLS_SM} as="header">
-                    <span>What happened</span>
-                    <span className="hide-sm">When</span>
-                    <span className="text-right">Jars</span>
+                    <SortHeader view={jarView} col="what">What happened</SortHeader>
+                    <SortHeader view={jarView} col="when" className="hide-sm">When</SortHeader>
+                    <SortHeader view={jarView} col="jars" className="text-right">Jars</SortHeader>
                   </GridRow>
-                  {jarLines.map((line) => (
+                  {jarView.rows.map((line) => (
                     <GridRow key={line.id} cols={JAR_COLS} mobileCols={JAR_COLS_SM} as="body">
                       <span style={{ minWidth: 0 }}>
                         {jarLineWords(line)}
@@ -566,6 +581,7 @@ export default function StoreCustomerDetail() {
                       <span className="mono text-right">{line.change > 0 ? `+${line.change}` : line.change}</span>
                     </GridRow>
                   ))}
+                  <NoMatches view={jarView} />
                 </div>
               )}
             </section>
@@ -587,7 +603,9 @@ export default function StoreCustomerDetail() {
             Purchase history
           </div>
 
-          {days.length === 0 ? (
+          {past.length > 0 && <TableFilter view={historyView} label="Filter purchase history" noun="orders" />}
+          <NoMatches view={historyView} />
+          {past.length === 0 ? (
             <Callout>Nothing collected or cancelled yet.</Callout>
           ) : (
             days.map((day) => (
@@ -597,10 +615,10 @@ export default function StoreCustomerDetail() {
                   {day.total !== null && <span className="mono customer-day__total">{money(day.total)}</span>}
                 </div>
                 <GridRow cols={HIST_COLS} mobileCols={HIST_COLS_SM} as="header">
-                  <span>Product</span>
-                  <span className="text-right">Qty</span>
-                  <span className="hide-sm">Paid by</span>
-                  <span className="text-right">Total</span>
+                  <SortHeader view={historyView} col="product">Product</SortHeader>
+                  <SortHeader view={historyView} col="qty" className="text-right">Qty</SortHeader>
+                  <SortHeader view={historyView} col="paid" className="hide-sm">Paid by</SortHeader>
+                  <SortHeader view={historyView} col="total" className="text-right">Total</SortHeader>
                 </GridRow>
                 {day.orders.map((o) => {
                   const gap = outstanding(o);

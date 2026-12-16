@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { EarTag, Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { EarTag, Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { animalPath, fetchAnimals, formatAge, type RealAnimal } from "../lib/herd";
 import {
   createReferenceSire,
@@ -146,6 +146,22 @@ export default function Sires() {
   const sires = useMemo(() => siresIn(animals), [animals]);
   const byId = useMemo(() => new Map(animals.map((a) => [a.id, a])), [animals]);
   const visibleLots = useMemo(() => lots.filter((l) => showRetired || l.active), [lots, showRetired]);
+  const lotView = useTableView(visibleLots, [
+    {
+      key: "sire",
+      value: (lot) => {
+        const sire = byId.get(lot.sire_id);
+        return sire ? sireName(sire) : "Unknown sire";
+      },
+      text: (lot) => {
+        const sire = byId.get(lot.sire_id);
+        return `${sire ? sireName(sire) : ""} ${lot.naab_code ?? ""} ${lot.supplier ?? ""}`;
+      },
+    },
+    { key: "location", value: (lot) => tankLocation(lot) },
+    { key: "straws", value: (lot) => lot.straws_remaining },
+    { key: "type", value: (lot) => UNIT_TYPES.find((u) => u.code === lot.unit_type)?.label ?? lot.unit_type },
+  ]);
   const retiredCount = lots.filter((l) => !l.active).length;
 
   const stock = useMemo(() => stockBySire(lots.filter((l) => l.active)), [lots]);
@@ -610,15 +626,16 @@ export default function Sires() {
                 )}
               </div>
 
+              <TableFilter view={lotView} label="Filter semen lots" placeholder="Filter by sire, code, supplier…" noun="lots" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Sire · lot</span>
-                <span className="hide-sm">Location</span>
-                <span className="text-right">Straws</span>
-                <span className="hide-sm">Type</span>
+                <SortHeader view={lotView} col="sire">Sire · lot</SortHeader>
+                <SortHeader view={lotView} col="location" className="hide-sm">Location</SortHeader>
+                <SortHeader view={lotView} col="straws" className="text-right">Straws</SortHeader>
+                <SortHeader view={lotView} col="type" className="hide-sm">Type</SortHeader>
                 <span className="text-right">Actions</span>
               </GridRow>
 
-              {visibleLots.map((lot) => {
+              {lotView.rows.map((lot) => {
                 const sire = byId.get(lot.sire_id);
                 const status = lotStatus(lot);
                 const location = tankLocation(lot);
@@ -714,6 +731,7 @@ export default function Sires() {
                   </div>
                 );
               })}
+              <NoMatches view={lotView} />
 
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 16 }}>
                 Straw counts come from the transaction ledger, not a number kept by hand — every purchase and every

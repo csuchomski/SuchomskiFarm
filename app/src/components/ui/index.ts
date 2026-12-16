@@ -13,3 +13,5 @@ export { WithdrawalBanner } from "./WithdrawalBanner";
 export { HoofMark, Wordmark } from "./Logo";
 export { RowMenu } from "./RowMenu";
 export type { RowMenuItem } from "./RowMenu";
+export { useTableView, SortHeader, TableFilter, NoMatches } from "./TableTools";
+export type { TableView } from "./TableTools";

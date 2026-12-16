@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, EarTag, GridRow, StatTile } from "../components/ui";
+import { Button, Callout, EarTag, GridRow, NoMatches, SortHeader, StatTile, TableFilter, useTableView } from "../components/ui";
 import { fetchAnimals, type RealAnimal } from "../lib/herd";
 import { fetchLactations, openLactation, type RealLactation } from "../lib/lactations";
 import {
@@ -151,6 +151,32 @@ export default function Milkings() {
 
   const orphans = unattributedMilk(records, lactations);
 
+  // Days in milk on the chosen date, for the sheet's last column.
+  const dimOf = (a: RealAnimal) => {
+    const open = openLactation(lactations.filter((l) => l.animal_id === a.id));
+    if (open === null) return null;
+    const dim = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${open.fresh_date}T00:00:00Z`)) / 86_400_000);
+    return dim >= 0 ? dim : null;
+  };
+  const cowName = (id: string) => {
+    const a = animals.find((x) => x.id === id);
+    return a?.barn_name ?? (a ? `Tag ${a.ear_tag}` : "Unknown");
+  };
+  // The sheet: sorting or filtering only changes which boxes are on screen;
+  // what's typed in a box that's filtered out is still saved.
+  const sheetView = useTableView(milking, [
+    { key: "tag", value: (a) => a.ear_tag },
+    { key: "name", value: (a) => a.barn_name ?? `Tag ${a.ear_tag}` },
+    { key: "qty", value: (a) => (entries[a.id]?.trim() ? Number(entries[a.id]) : null) },
+    { key: "dim", value: dimOf },
+  ]);
+  const orphanView = useTableView(orphans.slice(0, 10), [
+    { key: "date", value: (r) => r.produced_date },
+    { key: "animal", value: (r) => cowName(r.animal_id) },
+    { key: "qty", value: (r) => Number(r.quantity) },
+    { key: "batch", value: (r) => r.batch_id },
+  ]);
+
   const milkProduct = load.state === "ok" ? load.product : null;
   // Labels only. Every write path is guarded on milkProduct itself, so this
   // never puts a unit on a record — it just keeps the sheet readable while
@@ -273,21 +299,16 @@ export default function Milkings() {
             </Callout>
           ) : (
             <>
+              <TableFilter view={sheetView} label="Filter cows on the sheet" placeholder="Filter cows…" noun="cows" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Tag</span>
-                <span>Animal</span>
-                <span className="text-right">{unit || "qty"}</span>
-                <span className="text-right hide-sm">DIM</span>
+                <SortHeader view={sheetView} col="tag">Tag</SortHeader>
+                <SortHeader view={sheetView} col="name">Animal</SortHeader>
+                <SortHeader view={sheetView} col="qty" className="text-right">{unit || "qty"}</SortHeader>
+                <SortHeader view={sheetView} col="dim" className="text-right hide-sm">DIM</SortHeader>
               </GridRow>
 
-              {milking.map((a) => {
-                const open = openLactation(lactations.filter((l) => l.animal_id === a.id));
-                const dim =
-                  open === null
-                    ? null
-                    : Math.round(
-                        (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${open.fresh_date}T00:00:00Z`)) / 86_400_000,
-                      );
+              {sheetView.rows.map((a) => {
+                const dim = dimOf(a);
                 return (
                   <GridRow key={a.id} cols={COLS} mobileCols={COLS_SM} as="body">
                     <EarTag tag={a.ear_tag} accent="herd" />
@@ -306,11 +327,12 @@ export default function Milkings() {
                       onChange={(ev) => setEntries((s) => ({ ...s, [a.id]: ev.target.value }))}
                     />
                     <span className="mono text-right hide-sm" style={{ color: "var(--ink-muted)" }}>
-                      {dim !== null && dim >= 0 ? dim : "—"}
+                      {dim !== null ? dim : "—"}
                     </span>
                   </GridRow>
                 );
               })}
+              <NoMatches view={sheetView} />
 
               {/* Under the boxes, where the thumb already is after typing
                   the last amount — not back at the top of the page. */}
@@ -369,13 +391,14 @@ export default function Milkings() {
                 {orphans.length} record{orphans.length === 1 ? "" : "s"} for a cow with no lactation covering that
                 date. The milk still counts for the store; it just isn't part of any lactation's total.
               </p>
+              <TableFilter view={orphanView} label="Filter milk outside a lactation" noun="records" />
               <GridRow cols={RECENT} mobileCols={RECENT_SM} as="header">
-                <span>Date</span>
-                <span>Animal</span>
-                <span className="text-right">Qty</span>
-                <span className="text-right hide-sm">Batch</span>
+                <SortHeader view={orphanView} col="date">Date</SortHeader>
+                <SortHeader view={orphanView} col="animal">Animal</SortHeader>
+                <SortHeader view={orphanView} col="qty" className="text-right">Qty</SortHeader>
+                <SortHeader view={orphanView} col="batch" className="text-right hide-sm">Batch</SortHeader>
               </GridRow>
-              {orphans.slice(0, 10).map((r) => {
+              {orphanView.rows.map((r) => {
                 const a = animals.find((x) => x.id === r.animal_id);
                 return (
                   <GridRow key={r.id} cols={RECENT} mobileCols={RECENT_SM} as="body">
@@ -390,6 +413,7 @@ export default function Milkings() {
                   </GridRow>
                 );
               })}
+              <NoMatches view={orphanView} />
             </div>
           )}
 

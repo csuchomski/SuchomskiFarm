@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchAnimals, type RealAnimal } from "../lib/herd";
 import {
   daysForBreed,
@@ -109,6 +109,35 @@ export default function Breeds() {
   );
   const sharesFor = (animalId: string) => composition.filter((c) => c.animal_id === animalId);
   const breedName = (id: string) => breeds.find((b) => b.id === id)?.name ?? "unknown";
+  const breedsText = (animalId: string) =>
+    sharesFor(animalId)
+      .map((c) => (Number(c.percent) === 100 ? breedName(c.breed_id) : `${Number(c.percent)}% ${breedName(c.breed_id)}`))
+      .join(", ");
+
+  const breedView = useTableView(breeds, [
+    { key: "name", value: (b) => b.name, text: (b) => `${b.name} ${b.code}` },
+    { key: "type", value: (b) => b.species_type },
+    { key: "default", value: (b) => b.default_gestation_days },
+    {
+      key: "farm",
+      value: (b) => {
+        const d = daysForBreed(b, overrides);
+        return d.overridden ? d.days : null;
+      },
+    },
+    { key: "carried", value: (b) => carriedBy(b.id).join(", ") || null },
+  ]);
+  const whoView = useTableView(herd, [
+    { key: "animal", value: (a) => a.barn_name?.trim() || a.ear_tag, text: (a) => `${a.barn_name ?? ""} ${a.ear_tag} ${a.class}` },
+    { key: "breeds", value: (a) => breedsText(a.id) || null },
+    {
+      key: "carries",
+      value: (a) => {
+        const c = gestationFor(a, inputs);
+        return c && c.fromBreed ? c.days : null;
+      },
+    },
+  ]);
 
   const startCompose = (animal: RealAnimal) => {
     const mine = sharesFor(animal.id);
@@ -205,15 +234,16 @@ export default function Breeds() {
             </Callout>
           </div>
 
+          <TableFilter view={breedView} label="Filter breeds" placeholder="Filter by breed, code, animal…" noun="breeds" />
           <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-            <span>Breed</span>
-            <span className="hide-sm">Type</span>
-            <span className="text-right">Default</span>
-            <span className="text-right">This farm</span>
-            <span className="hide-sm">Carried by</span>
+            <SortHeader view={breedView} col="name">Breed</SortHeader>
+            <SortHeader view={breedView} col="type" className="hide-sm">Type</SortHeader>
+            <SortHeader view={breedView} col="default" className="text-right">Default</SortHeader>
+            <SortHeader view={breedView} col="farm" className="text-right">This farm</SortHeader>
+            <SortHeader view={breedView} col="carried" className="hide-sm">Carried by</SortHeader>
           </GridRow>
 
-          {breeds.map((b) => {
+          {breedView.rows.map((b) => {
             const { days: resolved, overridden } = daysForBreed(b, overrides);
             const who = carriedBy(b.id);
             return (
@@ -289,6 +319,7 @@ export default function Breeds() {
               </div>
             );
           })}
+          <NoMatches view={breedView} />
 
           <div className="serif" style={{ fontSize: 21, margin: "32px 0 4px" }}>
             Who is what
@@ -299,13 +330,14 @@ export default function Breeds() {
             average from the farm's settings: 283 days for beef, 279 for dairy.
           </p>
 
+          <TableFilter view={whoView} label="Filter animals" placeholder="Filter by animal or breed…" noun="animals" />
           <GridRow cols={WHO_COLS} mobileCols={WHO_COLS_SM} as="header">
-            <span>Animal</span>
-            <span>Breeds</span>
-            <span className="text-right hide-sm">Carries</span>
+            <SortHeader view={whoView} col="animal">Animal</SortHeader>
+            <SortHeader view={whoView} col="breeds">Breeds</SortHeader>
+            <SortHeader view={whoView} col="carries" className="text-right hide-sm">Carries</SortHeader>
           </GridRow>
 
-          {herd.map((a) => {
+          {whoView.rows.map((a) => {
             const mine = sharesFor(a.id);
             const carried = gestationFor(a, inputs);
             return (
@@ -334,9 +366,7 @@ export default function Breeds() {
                     {mine.length === 0 ? (
                       <span style={{ color: "var(--ink-faint)" }}>none on file</span>
                     ) : (
-                      mine
-                        .map((c) => (Number(c.percent) === 100 ? breedName(c.breed_id) : `${Number(c.percent)}% ${breedName(c.breed_id)}`))
-                        .join(", ")
+                      breedsText(a.id)
                     )}
                   </span>
                   <span className="mono text-right hide-sm" style={{ color: "var(--ink-muted)" }}>
@@ -414,6 +444,7 @@ export default function Breeds() {
               </div>
             );
           })}
+          <NoMatches view={whoView} />
         </>
       )}
     </OpsShell>

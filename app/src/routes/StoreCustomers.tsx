@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import {
   byCustomer,
   customerName,
@@ -120,6 +120,13 @@ export default function StoreCustomers() {
         }),
     [customers, byId, showArchived, access],
   );
+  const view = useTableView(rows, [
+    { key: "name", value: (c) => customerName(c), text: (c) => `${customerName(c)} ${c.email ?? ""} ${c.phone ?? ""}` },
+    { key: "role", value: (c) => c.role },
+    { key: "orders", value: (c) => byId.get(c.id)?.orders ?? 0 },
+    { key: "spent", value: (c) => byId.get(c.id)?.spent ?? 0 },
+    { key: "last", value: (c) => byId.get(c.id)?.lastOrder ?? null },
+  ]);
 
   // Archived by the farm, deleted by themselves, or not let into the store:
   // all kept, all off the active list, behind the one toggle, which names
@@ -331,15 +338,16 @@ export default function StoreCustomers() {
                 </div>
               )}
 
+              <TableFilter view={view} label="Filter customers" placeholder="Filter by name, email, phone…" noun="customers" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Customer</span>
-                <span className="hide-sm">Role</span>
-                <span className="text-right">Orders</span>
-                <span className="text-right">Spent</span>
-                <span className="text-right hide-sm">Last order</span>
+                <SortHeader view={view} col="name">Customer</SortHeader>
+                <SortHeader view={view} col="role" className="hide-sm">Role</SortHeader>
+                <SortHeader view={view} col="orders" className="text-right">Orders</SortHeader>
+                <SortHeader view={view} col="spent" className="text-right">Spent</SortHeader>
+                <SortHeader view={view} col="last" className="text-right hide-sm">Last order</SortHeader>
               </GridRow>
 
-              {rows.map((c) => {
+              {view.rows.map((c) => {
                 const s = byId.get(c.id);
                 const shown = customerName(c);
                 // For a customer with no name the heading is already their
@@ -402,6 +410,7 @@ export default function StoreCustomers() {
                   </GridRow>
                 );
               })}
+              <NoMatches view={view} />
 
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 16 }}>
                 Click a name to see everything they've bought, edit their details, or take them off the list. Spend

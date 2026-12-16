@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Callout } from "../components/ui";
+import { Callout, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import {
   datesIn,
   deflate,
@@ -704,33 +704,44 @@ function Figures({
   fmtY: (v: number) => string;
 }) {
   const cols = tracks.map((t) => ({ t, values: alignedFor(t) }));
+  // Newest report first, as it always read; any class's column sorts by
+  // price. Built fresh each render: switching real and nominal prices
+  // changes the values without changing the dates.
+  const reports = dates.map((d, i) => ({ d, i })).reverse();
+  const view = useTableView(reports, [
+    { key: "report", value: (r) => r.d, text: (r) => shortYear(r.d) },
+    ...cols.map(({ t, values }) => ({ key: t.key, value: (r: { i: number }) => values[r.i] })),
+  ]);
   return (
     <div className="mc-figures">
+      <TableFilter view={view} label="Filter reports" placeholder="Filter by date…" noun="reports" />
       <table className="mc-table">
         <thead>
           <tr>
-            <th scope="col">Report</th>
+            <th scope="col">
+              <SortHeader view={view} col="report">Report</SortHeader>
+            </th>
             {cols.map(({ t }) => (
-              <th key={t.key} scope="col">{trackLabel(t)}</th>
+              <th key={t.key} scope="col">
+                <SortHeader view={view} col={t.key}>{trackLabel(t)}</SortHeader>
+              </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {[...dates].reverse().map((d) => {
-            const i = dates.indexOf(d);
-            return (
-              <tr key={d}>
-                <th scope="row" className="mono">{shortYear(d)}</th>
-                {cols.map(({ t, values }) => (
-                  <td key={t.key} className="mono">
-                    {values[i] === null ? <span className="mc-dim">—</span> : fmtY(values[i])}
-                  </td>
-                ))}
-              </tr>
-            );
-          })}
+          {view.rows.map(({ d, i }) => (
+            <tr key={d}>
+              <th scope="row" className="mono">{shortYear(d)}</th>
+              {cols.map(({ t, values }) => (
+                <td key={t.key} className="mono">
+                  {values[i] === null ? <span className="mc-dim">—</span> : fmtY(values[i])}
+                </td>
+              ))}
+            </tr>
+          ))}
         </tbody>
       </table>
+      <NoMatches view={view} />
       <p className="mc-dim mc-note">
         A dash is a report that did not quote that class — or, priced at one weight, a week it did
         not bring cattle of that weight. Not a zero.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pill, Button, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
 import {
   addPaymentMethod,
@@ -84,6 +84,10 @@ export default function Payments() {
   };
 
   const methods = load.state === "ok" ? load.methods : EMPTY;
+  const view = useTableView(methods, [
+    { key: "label", value: (m) => m.label, text: (m) => `${m.label} ${m.active ? "" : "retired"}` },
+    { key: "code", value: (m) => m.code },
+  ]);
   const onOffer = methods.filter((m) => m.active).length;
   const problem = validateMethod(draft, methods);
 
@@ -114,13 +118,14 @@ export default function Payments() {
               : `${onOffer} ${onOffer === 1 ? "way" : "ways"} to pay, offered when an order is collected — at the farm and in the customer's own shop.`}
           </p>
 
+          <TableFilter view={view} label="Filter payment methods" noun="methods" />
           <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-            <span>Method</span>
-            <span className="hide-sm">On the order</span>
+            <SortHeader view={view} col="label">Method</SortHeader>
+            <SortHeader view={view} col="code" className="hide-sm">On the order</SortHeader>
             <span />
           </GridRow>
 
-          {methods.map((m) => (
+          {view.rows.map((m) => (
             <GridRow key={m.code} cols={COLS} mobileCols={COLS_SM} as="body" highlight={!m.active}>
               <span style={{ minWidth: 0 }}>
                 {editing === m.code ? (
@@ -212,6 +217,7 @@ export default function Payments() {
               </span>
             </GridRow>
           ))}
+          <NoMatches view={view} />
 
           {isOwner && (
             <div style={{ marginTop: 16 }}>

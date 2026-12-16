@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
 import {
   DEFAULT_UTILIZATION_PCT,
@@ -54,6 +54,8 @@ type Load =
       concerns: PlanResourceConcern[];
       contingencies: ContingencyPlan[];
     };
+
+const EMPTY_PADDOCKS: Paddock[] = [];
 
 const CATEGORIES: ResourceCategory[] = ["soil", "water", "air", "plants", "animals"];
 
@@ -235,6 +237,20 @@ export default function GrazingPlan() {
 
   const active = load.state === "ok" ? load.active : null;
 
+  const livePaddocks = useMemo(
+    () => (load.state === "ok" ? load.paddocks.filter((p) => p.active) : EMPTY_PADDOCKS),
+    [load],
+  );
+  const targetFor = (paddockId: string) =>
+    load.state === "ok" ? load.targets.find((x) => x.paddockId === paddockId) : undefined;
+  const targetView = useTableView(livePaddocks, [
+    { key: "paddock", value: (p) => p.name },
+    { key: "entry", value: (p) => targetFor(p.id)?.targetEntryHeightIn ?? null },
+    { key: "residual", value: (p) => targetFor(p.id)?.targetResidualHeightIn ?? null },
+    { key: "growing", value: (p) => targetFor(p.id)?.minRecoveryDaysGrowing ?? null },
+    { key: "dormant", value: (p) => targetFor(p.id)?.minRecoveryDaysDormant ?? null },
+  ]);
+
   return (
     <OpsShell>
       <PageHeader
@@ -410,16 +426,17 @@ export default function GrazingPlan() {
                 not the same rest, and a single number is the assumption that gets paddocks hurt.
               </p>
 
+              <TableFilter view={targetView} label="Filter paddocks" placeholder="Filter by paddock…" noun="paddocks" />
               <GridRow cols={TCOLS} mobileCols={TCOLS_SM} as="header">
-                <span>Paddock</span>
-                <span className="text-right hide-sm">Entry</span>
-                <span className="text-right hide-sm">Residual</span>
-                <span className="text-right">Growing</span>
-                <span className="text-right hide-sm">Dormant</span>
+                <SortHeader view={targetView} col="paddock">Paddock</SortHeader>
+                <SortHeader view={targetView} col="entry" className="text-right hide-sm">Entry</SortHeader>
+                <SortHeader view={targetView} col="residual" className="text-right hide-sm">Residual</SortHeader>
+                <SortHeader view={targetView} col="growing" className="text-right">Growing</SortHeader>
+                <SortHeader view={targetView} col="dormant" className="text-right hide-sm">Dormant</SortHeader>
               </GridRow>
 
-              {load.paddocks.filter((p) => p.active).map((p) => {
-                const t = load.targets.find((x) => x.paddockId === p.id);
+              {targetView.rows.map((p) => {
+                const t = targetFor(p.id);
                 return editTarget === p.id ? (
                   <div key={p.id} className="grz-form" style={{ margin: "8px 0" }}>
                     <p className="eyebrow" style={{ marginBottom: 10 }}>{p.name}</p>
@@ -481,6 +498,7 @@ export default function GrazingPlan() {
                   </GridRow>
                 );
               })}
+              <NoMatches view={targetView} />
 
               <h2 className="pm-h2 serif">Resource concerns</h2>
               {load.concerns.length === 0 && <p className="pm-unit__sub">None recorded.</p>}

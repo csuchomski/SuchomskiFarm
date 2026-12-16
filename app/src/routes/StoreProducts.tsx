@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, EarTag, GridRow } from "../components/ui";
+import { Button, EarTag, GridRow, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import {
   addInventoryBatch,
   createProduct,
@@ -162,6 +162,30 @@ export default function StoreProducts() {
   // Totalled per animal, so the list is bounded by the herd rather than by
   // how many times you've milked.
   const perAnimalHistory = byAnimal(productionForSelected);
+
+  const productView = useTableView(data?.products ?? EMPTY_PRODUCT_ROWS, [
+    { key: "name", value: (p) => p.name, text: (p) => `${p.name} ${formatUnitPrice(p)}` },
+    { key: "onHand", value: (p) => Number(p.onHand) },
+    { key: "claimed", value: (p) => Number(p.claimed) },
+    { key: "open", value: (p) => Number(p.openToShop) },
+    { key: "weekly", value: (p) => weeklyCommitment(schedules, p.id) },
+  ]);
+  const batchName = (b: { herd_animal_id?: string | null }) => {
+    const animal = b.herd_animal_id ? animalsById.get(b.herd_animal_id) : null;
+    return animal ? `${animal.barn_name ?? animal.ear_tag} · tag ${animal.ear_tag}` : "pooled";
+  };
+  const batchView = useTableView(selected?.batches ?? EMPTY_BATCHES, [
+    { key: "produced", value: (b) => b.produced_date },
+    { key: "source", value: (b) => batchName(b) },
+    { key: "quantity", value: (b) => Number(b.quantity) },
+    { key: "reserved", value: (b) => Number(b.reserved) },
+    { key: "available", value: (b) => Number(b.quantity) - Number(b.reserved) },
+  ]);
+  const discardView = useTableView(discardsForSelected, [
+    { key: "date", value: (d) => d.batch_produced_date },
+    { key: "reason", value: (d) => d.reason },
+    { key: "quantity", value: (d) => Number(d.quantity) },
+  ]);
   const historySpan = (() => {
     if (perAnimalHistory.length === 0) return "";
     const first = perAnimalHistory.reduce((m, r) => (r.first < m ? r.first : m), perAnimalHistory[0].first);
@@ -384,14 +408,14 @@ export default function StoreProducts() {
             as="header"
             style={{ marginTop: 16 }}
           >
-            <span>Product</span>
-            <span className="text-right">On hand</span>
-            <span className="text-right hide-sm">Claimed</span>
-            <span className="text-right">Open</span>
-            <span className="text-right hide-sm">Held weekly</span>
+            <SortHeader view={productView} col="name">Product</SortHeader>
+            <SortHeader view={productView} col="onHand" className="text-right">On hand</SortHeader>
+            <SortHeader view={productView} col="claimed" className="text-right hide-sm">Claimed</SortHeader>
+            <SortHeader view={productView} col="open" className="text-right">Open</SortHeader>
+            <SortHeader view={productView} col="weekly" className="text-right hide-sm">Held weekly</SortHeader>
           </GridRow>
 
-          {data.products.map((p) => (
+          {productView.rows.map((p) => (
             <div
               key={p.id}
               onClick={() => setSelectedId(p.id)}
@@ -432,6 +456,7 @@ export default function StoreProducts() {
               </GridRow>
             </div>
           ))}
+          <NoMatches view={productView} />
 
           {selected && (
             <div className="product-panel">
@@ -704,21 +729,21 @@ export default function StoreProducts() {
               </div>
               {selected.batches.length > 0 ? (
                 <>
+                  <TableFilter view={batchView} label={`Filter ${selected.name} batches`} noun="batches" />
                   <GridRow cols="130px 1fr 96px 96px 96px" mobileCols="86px 1fr 74px" as="header">
-                    <span>Produced</span>
-                    <span>Source</span>
-                    <span className="text-right hide-sm">Quantity</span>
-                    <span className="text-right hide-sm">Reserved</span>
-                    <span className="text-right">Available</span>
+                    <SortHeader view={batchView} col="produced">Produced</SortHeader>
+                    <SortHeader view={batchView} col="source">Source</SortHeader>
+                    <SortHeader view={batchView} col="quantity" className="text-right hide-sm">Quantity</SortHeader>
+                    <SortHeader view={batchView} col="reserved" className="text-right hide-sm">Reserved</SortHeader>
+                    <SortHeader view={batchView} col="available" className="text-right">Available</SortHeader>
                   </GridRow>
-                  {selected.batches.map((b) => {
-                    const animal = b.herd_animal_id ? animalsById.get(b.herd_animal_id) : null;
+                  {batchView.rows.map((b) => {
                     const available = Math.round((Number(b.quantity) - Number(b.reserved)) * 1000) / 1000;
                     return (
                       <GridRow cols="130px 1fr 96px 96px 96px" mobileCols="86px 1fr 74px" as="body" className="mono" key={b.id}>
                         <span>{b.produced_date}</span>
                         <span style={{ color: "var(--ink-muted)" }}>
-                          {animal ? `${animal.barn_name ?? animal.ear_tag} · tag ${animal.ear_tag}` : "pooled"}
+                          {batchName(b)}
                         </span>
                         <span className="text-right hide-sm">{b.quantity}</span>
                         <span className="text-right hide-sm">{b.reserved}</span>
@@ -728,6 +753,7 @@ export default function StoreProducts() {
                       </GridRow>
                     );
                   })}
+                  <NoMatches view={batchView} />
                 </>
               ) : (
                 <p style={{ fontSize: 13, color: "var(--ink-muted)" }}>No batches on hand for {selected.name}.</p>
@@ -738,18 +764,20 @@ export default function StoreProducts() {
                   <div className="eyebrow" style={{ margin: "20px 0 10px" }}>
                     Discarded
                   </div>
+                  <TableFilter view={discardView} label={`Filter ${selected.name} discards`} noun="discards" />
                   <GridRow cols="130px 1fr 96px" mobileCols="86px 1fr 66px" as="header">
-                    <span>Batch date</span>
-                    <span>Reason</span>
-                    <span className="text-right">Quantity</span>
+                    <SortHeader view={discardView} col="date">Batch date</SortHeader>
+                    <SortHeader view={discardView} col="reason">Reason</SortHeader>
+                    <SortHeader view={discardView} col="quantity" className="text-right">Quantity</SortHeader>
                   </GridRow>
-                  {discardsForSelected.map((d) => (
+                  {discardView.rows.map((d) => (
                     <GridRow cols="130px 1fr 96px" mobileCols="86px 1fr 66px" as="body" className="mono" key={d.id}>
                       <span>{d.batch_produced_date ?? "—"}</span>
                       <span style={{ color: "var(--ochre)" }}>{d.reason}</span>
                       <span className="text-right">{d.quantity}</span>
                     </GridRow>
                   ))}
+                  <NoMatches view={discardView} />
                 </>
               )}
             </div>
@@ -759,3 +787,6 @@ export default function StoreProducts() {
     </OpsShell>
   );
 }
+
+const EMPTY_PRODUCT_ROWS: StoreData["products"] = [];
+const EMPTY_BATCHES: StoreData["products"][number]["batches"] = [];

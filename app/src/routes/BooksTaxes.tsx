@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, GridRow, StatTile } from "../components/ui";
+import { Button, Callout, GridRow, StatTile, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchBooksData, typeMap, type BooksData } from "../lib/books-data";
 import { inRange } from "../lib/books-report";
 import {
@@ -233,19 +233,26 @@ function Section({
   total: number;
   totalLabel: string;
 }) {
+  const view = useTableView(lines, [
+    { key: "line", value: (l) => l.line },
+    { key: "label", value: (l) => l.label },
+    { key: "total", value: (l) => (l.entries === 0 ? null : l.total) },
+    { key: "entries", value: (l) => l.entries },
+  ]);
   if (lines.length === 0) return null;
   return (
     <>
       <div className="serif" style={{ fontSize: 21, margin: "32px 0 12px" }}>
         {title}
       </div>
+      <TableFilter view={view} label={`Filter ${title.toLowerCase()}`} noun="lines" />
       <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-        <span>Line</span>
-        <span>Category</span>
-        <span className="text-right">Amount</span>
-        <span className="text-right hide-sm">Entries</span>
+        <SortHeader view={view} col="line">Line</SortHeader>
+        <SortHeader view={view} col="label">Category</SortHeader>
+        <SortHeader view={view} col="total" className="text-right">Amount</SortHeader>
+        <SortHeader view={view} col="entries" className="text-right hide-sm">Entries</SortHeader>
       </GridRow>
-      {lines.map((l) => (
+      {view.rows.map((l) => (
         <GridRow key={`${l.line}-${l.label}`} cols={COLS} mobileCols={COLS_SM} as="body" highlight={l.entries === 0}>
           <span className="mono" style={{ fontSize: 14, fontWeight: l.entries > 0 ? 500 : 400 }}>
             {l.line}
@@ -261,6 +268,7 @@ function Section({
           </span>
         </GridRow>
       ))}
+      <NoMatches view={view} />
       <div className="tax-subtotal">
         <span>{totalLabel}</span>
         <span className="mono">{money(total)}</span>

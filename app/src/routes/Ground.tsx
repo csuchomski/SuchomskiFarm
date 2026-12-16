@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { KmlImport } from "../components/herd/KmlImport";
 import { useWorkspace } from "../lib/workspace";
 import {
@@ -707,27 +707,38 @@ function PaddockList({
   onRetire: (p: Paddock) => void;
   empty: string;
 }) {
+  const inOrder = useMemo(
+    () =>
+      [...paddocks].sort((a, b) => {
+        if (a.active !== b.active) return a.active ? -1 : 1;
+        const ao = a.rotationOrder ?? Number.MAX_SAFE_INTEGER;
+        const bo = b.rotationOrder ?? Number.MAX_SAFE_INTEGER;
+        return ao === bo ? a.name.localeCompare(b.name) : ao - bo;
+      }),
+    [paddocks],
+  );
+  const view = useTableView(inOrder, [
+    { key: "paddock", value: (p) => p.name, text: (p) => `${p.name} ${p.code ?? ""} ${p.active ? "" : "retired"}` },
+    { key: "acres", value: (p) => p.acresGrazable ?? p.acresMeasured },
+    { key: "strips", value: (p) => p.sweepLengthFt, text: (p) => headingLabel(p.sweepHeadingDeg) },
+    { key: "round", value: (p) => p.rotationOrder },
+  ]);
+
   if (paddocks.length === 0) {
     return empty === "" ? null : <p className="gnd-quiet">{empty}</p>;
   }
 
-  const inOrder = [...paddocks].sort((a, b) => {
-    if (a.active !== b.active) return a.active ? -1 : 1;
-    const ao = a.rotationOrder ?? Number.MAX_SAFE_INTEGER;
-    const bo = b.rotationOrder ?? Number.MAX_SAFE_INTEGER;
-    return ao === bo ? a.name.localeCompare(b.name) : ao - bo;
-  });
-
   return (
     <>
+      <TableFilter view={view} label="Filter paddocks" placeholder="Filter by paddock or code…" noun="paddocks" />
       <GridRow cols={PADDOCK_COLS} mobileCols={PADDOCK_COLS_SM} as="header">
-        <span>Paddock</span>
-        <span className="text-right">Grazable</span>
-        <span className="hide-sm">Strips</span>
-        <span className="hide-sm">In the round</span>
+        <SortHeader view={view} col="paddock">Paddock</SortHeader>
+        <SortHeader view={view} col="acres" className="text-right">Grazable</SortHeader>
+        <SortHeader view={view} col="strips" className="hide-sm">Strips</SortHeader>
+        <SortHeader view={view} col="round" className="hide-sm">In the round</SortHeader>
       </GridRow>
 
-      {inOrder.map((p) => (
+      {view.rows.map((p) => (
         <div key={p.id}>
           <GridRow cols={PADDOCK_COLS} mobileCols={PADDOCK_COLS_SM} as="body" highlight={!p.active}>
             <span style={{ minWidth: 0 }}>
@@ -819,6 +830,7 @@ function PaddockList({
           )}
         </div>
       ))}
+      <NoMatches view={view} />
     </>
   );
 }

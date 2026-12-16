@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Callout, GridRow, Pill, StatTile } from "../components/ui";
+import { Callout, GridRow, NoMatches, Pill, SortHeader, StatTile, TableFilter, useTableView } from "../components/ui";
 import { fetchStoreData, type ProductWithInventory, type StoreData } from "../lib/store-data";
 import { fetchOrders, isOpen, type RealOrder } from "../lib/orders";
 import { fetchSchedules, type Schedule } from "../lib/schedules";
@@ -119,6 +119,13 @@ export default function StoreForecast() {
 
   const forecast: Forecast | undefined = forecasts.find((f) => f.productId === product?.id);
   const openOrders = orders.filter(isOpen);
+  const dayView = useTableView(forecast?.days ?? EMPTY_DAYS, [
+    { key: "day", value: (d) => d.date, text: (d) => `${d.date} ${weekdayShort(d.date)}` },
+    { key: "in", value: (d) => d.production },
+    { key: "out", value: (d) => d.scheduled + d.reserved },
+    { key: "net", value: (d) => d.net },
+    { key: "balance", value: (d) => d.balance },
+  ]);
 
   return (
     <OpsShell searchPlaceholder="A product…">
@@ -242,16 +249,17 @@ export default function StoreForecast() {
                 </div>
               )}
 
+              <TableFilter view={dayView} label="Filter forecast days" placeholder="Filter by date or day…" noun="days" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Day</span>
-                <span className="text-right">In</span>
-                <span className="text-right hide-sm">Out</span>
-                <span className="text-right hide-sm">Net</span>
+                <SortHeader view={dayView} col="day">Day</SortHeader>
+                <SortHeader view={dayView} col="in" className="text-right">In</SortHeader>
+                <SortHeader view={dayView} col="out" className="text-right hide-sm">Out</SortHeader>
+                <SortHeader view={dayView} col="net" className="text-right hide-sm">Net</SortHeader>
                 <span />
-                <span className="text-right">Balance</span>
+                <SortHeader view={dayView} col="balance" className="text-right">Balance</SortHeader>
               </GridRow>
 
-              {forecast.days.map((d) => {
+              {dayView.rows.map((d) => {
                 const out = d.scheduled + d.reserved;
                 const peak = Math.max(1, ...forecast.days.map((x) => Math.abs(x.balance)));
                 return (
@@ -290,6 +298,7 @@ export default function StoreForecast() {
                   </GridRow>
                 );
               })}
+              <NoMatches view={dayView} />
 
               <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 16 }}>
                 Production is an estimate —{" "}
@@ -310,6 +319,7 @@ export default function StoreForecast() {
 }
 
 const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const EMPTY_DAYS: Forecast["days"] = [];
 const weekdayShort = (iso: string) => SHORT_DAYS[new Date(`${iso}T00:00:00Z`).getUTCDay()];
 
 const EMPTY_PRODUCTS: ProductWithInventory[] = [];

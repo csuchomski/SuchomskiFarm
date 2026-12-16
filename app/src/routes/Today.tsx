@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, EarTag, GridRow, StatTile } from "../components/ui";
+import { Button, Callout, EarTag, GridRow, StatTile, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchDashboardData, type DashboardData } from "../lib/dashboard-data";
 import { useWorkspace } from "../lib/workspace";
 import { animalPath, formatAge } from "../lib/herd";
@@ -88,6 +88,17 @@ export default function Today() {
   }, [farmId]);
 
   const data = result.state === "ok" ? result.data : null;
+  const headView = useTableView(data?.profitPerHead ?? EMPTY_HEADS, [
+    { key: "tag", value: (p) => p.animal.ear_tag },
+    {
+      key: "name",
+      value: (p) => p.animal.barn_name ?? `Tag ${p.animal.ear_tag}`,
+      text: (p) => `${p.animal.barn_name ?? ""} ${p.animal.ear_tag} ${p.animal.class}`,
+    },
+    { key: "revenue", value: (p) => p.revenueCents },
+    { key: "cost", value: (p) => p.costCents },
+    { key: "net", value: (p) => p.netCents },
+  ]);
 
   return (
     <OpsShell searchPlaceholder="An animal, a product, an invoice…">
@@ -207,14 +218,15 @@ export default function Today() {
                 </div>
               )}
 
+              <TableFilter view={headView} label="Filter profit per head" noun="animals" />
               <GridRow cols="60px 1fr 92px 92px 100px" mobileCols="44px 1fr 92px" as="header">
-                <span>Tag</span>
-                <span>Animal</span>
-                <span className="text-right hide-sm">Revenue</span>
-                <span className="text-right hide-sm">Cost</span>
-                <span className="text-right">Net</span>
+                <SortHeader view={headView} col="tag">Tag</SortHeader>
+                <SortHeader view={headView} col="name">Animal</SortHeader>
+                <SortHeader view={headView} col="revenue" className="text-right hide-sm">Revenue</SortHeader>
+                <SortHeader view={headView} col="cost" className="text-right hide-sm">Cost</SortHeader>
+                <SortHeader view={headView} col="net" className="text-right">Net</SortHeader>
               </GridRow>
-              {data.profitPerHead.map(({ animal, costCents, revenueCents, netCents }) => (
+              {headView.rows.map(({ animal, costCents, revenueCents, netCents }) => (
                 <Link key={animal.id} to={animalPath(animal)} style={{ color: "inherit", display: "contents" }}>
                   <GridRow cols="60px 1fr 92px 92px 100px" mobileCols="44px 1fr 92px" as="body">
                     <EarTag tag={animal.ear_tag} accent="herd" />
@@ -245,6 +257,7 @@ export default function Today() {
                   </GridRow>
                 </Link>
               ))}
+              <NoMatches view={headView} />
             </div>
 
             <div>
@@ -396,3 +409,5 @@ function NeedsList({ data, alerts, storeNews }: { data: DashboardData; alerts: A
     </>
   );
 }
+
+const EMPTY_HEADS: DashboardData["profitPerHead"] = [];

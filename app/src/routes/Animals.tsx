@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, EarTag, GridRow, Pill } from "../components/ui";
+import { Button, EarTag, GridRow, Pill, SortHeader } from "../components/ui";
+import { nextSort, sortRows, type SortState, type TableColumn } from "../lib/table-view";
 import {
   animalPath,
   describeBreeding,
@@ -38,7 +39,17 @@ type Fetch =
       members: GrazingGroupMember[];
     };
 
-type SortKey = "name" | "tag" | "age" | "class";
+type SortKey = "name" | "tag" | "age" | "class" | "breeding";
+/** What the page opens sorted by, and goes back to after a third click. */
+const DEFAULT_SORT: SortState = { key: "name", dir: "asc" };
+/** The menu's choices, each with the way round it reads best. */
+const MENU_SORTS: Record<SortKey, SortState> = {
+  name: { key: "name", dir: "asc" },
+  tag: { key: "tag", dir: "asc" },
+  age: { key: "age", dir: "desc" },
+  class: { key: "class", dir: "asc" },
+  breeding: { key: "breeding", dir: "asc" },
+};
 
 /** Status moved into the name cell as a pill, which freed its column for the
  *  one figure this page was missing — when each cow should next be bred. */
@@ -59,7 +70,7 @@ export default function Animals() {
   // milked and one raises its calves, and almost nothing that applies to one
   // applies to the other.
   const [purposeFilter, setPurposeFilter] = useState<"all" | "dairy" | "beef">("all");
-  const [sort, setSort] = useState<SortKey>("name");
+  const [sort, setSort] = useState<SortState>(DEFAULT_SORT);
   const [nonce, setNonce] = useState(0);
   /** The animal under the cursor, and any error a move came back with. */
   const [dragging, setDragging] = useState<string | null>(null);
@@ -147,19 +158,15 @@ export default function Animals() {
         .includes(q);
     });
 
-    return [...filtered].sort((a, b) => {
-      switch (sort) {
-        case "tag":
-          return compareTags(a.ear_tag, b.ear_tag);
-        case "age":
-          return a.birth_date.localeCompare(b.birth_date); // oldest first
-        case "class":
-          return a.class.localeCompare(b.class) || nameOf(a).localeCompare(nameOf(b));
-        default:
-          return nameOf(a).localeCompare(nameOf(b));
-      }
-    });
-  }, [all, breeds, query, classFilter, purposeFilter, sort]);
+    // By name first, so animals that tie on the chosen column stay in name
+    // order (the sort keeps ties as they come).
+    const byName = [...filtered].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+    return sortRows(byName, animalColumns(repro), sort);
+  }, [all, breeds, query, classFilter, purposeFilter, sort, repro]);
+
+  const sortBy = (key: string) => setSort((s) => nextSort(s, key) ?? DEFAULT_SORT);
+  // The headings drive the same sort as the menu.
+  const headView = { sort, sortBy };
 
   // The two sides of the herd, as sections rather than as a filter that hides
   // one of them. `isDairy` is the same predicate the chips, the counts and
@@ -359,14 +366,15 @@ export default function Animals() {
 
         <select
           className="animals-sort"
-          value={sort}
-          onChange={(e) => setSort(e.target.value as SortKey)}
+          value={sort.key}
+          onChange={(e) => setSort(MENU_SORTS[e.target.value as SortKey] ?? DEFAULT_SORT)}
           aria-label="Sort by"
         >
           <option value="name">Sort: name</option>
           <option value="tag">Sort: tag</option>
-          <option value="age">Sort: oldest first</option>
+          <option value="age">Sort: age</option>
           <option value="class">Sort: class</option>
+          <option value="breeding">Sort: next breeding</option>
         </select>
 
       </div>
@@ -383,11 +391,11 @@ export default function Animals() {
       {result.state === "ok" && (
         <>
           <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-            <span>Tag</span>
-            <span>Animal</span>
-            <span className="hide-sm">Class</span>
-            <span>Next breeding</span>
-            <span className="text-right hide-sm">Age</span>
+            <SortHeader view={headView} col="tag">Tag</SortHeader>
+            <SortHeader view={headView} col="name">Animal</SortHeader>
+            <SortHeader view={headView} col="class" className="hide-sm">Class</SortHeader>
+            <SortHeader view={headView} col="breeding">Next breeding</SortHeader>
+            <SortHeader view={headView} col="age" className="text-right hide-sm">Age</SortHeader>
           </GridRow>
 
           {canDrag && (
@@ -638,6 +646,28 @@ const EMPTY_ANIMALS: RealAnimal[] = [];
 const EMPTY_BREEDS: Map<string, BreedShare[]> = new Map();
 const EMPTY_MOBS: GrazingGroup[] = [];
 const EMPTY_MEMBERS: GrazingGroupMember[] = [];
+
+/**
+ * How each column sorts. Age sorts youngest first going up, as the column
+ * reads; the menu's "age" opens on the oldest, as it always did. Next
+ * breeding sorts by its date; a cow with nothing to say goes last.
+ */
+function animalColumns(repro: AlertInputs | null): TableColumn<RealAnimal>[] {
+  return [
+    { key: "tag", value: (a) => a.ear_tag },
+    { key: "name", value: (a) => nameOf(a) },
+    { key: "class", value: (a) => a.class },
+    {
+      key: "breeding",
+      value: (a) => {
+        if (!repro || a.sex !== "female" || a.class === "calf" || a.status !== "active") return null;
+        const v = breedingCell(statusOf(a, repro).breeding).value;
+        return v === "—" ? null : v;
+      },
+    },
+    { key: "age", value: (a) => (a.birth_date ? -Date.parse(a.birth_date) : null) },
+  ];
+}
 
 function nameOf(a: RealAnimal) {
   return a.barn_name ?? `Tag ${a.ear_tag}`;

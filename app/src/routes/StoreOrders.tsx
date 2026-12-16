@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, StatTile, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchStoreData, type ProductWithInventory } from "../lib/store-data";
 import {
   cancelOrder,
@@ -127,6 +127,27 @@ export default function StoreOrders() {
   const done = orders.filter((o) => !isOpen(o));
   const totals = totalsOf(orders);
   const today = todayIso();
+
+  const who = (o: RealOrder) =>
+    `${customerName(customerById.get(o.customer_id))} ${productById.get(o.product_id)?.name ?? ""}`;
+  const openView = useTableView(open, [
+    { key: "who", value: who },
+    { key: "reserved", value: (o) => o.reserved_date },
+    { key: "qty", value: (o) => Number(o.quantity) },
+    { key: "value", value: (o) => expectedValue(o, productById.get(o.product_id)?.price) },
+  ]);
+  const doneView = useTableView(done, [
+    { key: "when", value: (o) => o.picked_up_date ?? o.cancelled_date ?? o.reserved_date },
+    { key: "who", value: who },
+    { key: "status", value: (o) => o.status },
+    { key: "qty", value: (o) => Number(o.quantity) },
+    { key: "total", value: (o) => (o.total_cost === null ? null : Number(o.total_cost)) },
+    {
+      key: "paid",
+      value: (o) => (o.amount_paid === null ? null : Number(o.amount_paid)),
+      text: (o) => `${o.amount_paid ?? ""} ${o.payment_method ?? ""}`,
+    },
+  ]);
 
   const pickupOrder = open.find((o) => o.id === pickingUp) ?? null;
   const weekly = pickupOrder ? weeklyMatchFor(pickupOrder, schedules, today) : null;
@@ -332,15 +353,16 @@ export default function StoreOrders() {
             </Callout>
           ) : (
             <>
+              <TableFilter view={openView} label="Filter orders waiting for pickup" noun="orders" />
               <GridRow cols={OPEN_COLS} mobileCols={OPEN_COLS_SM} as="header">
-                <span>Customer · product</span>
-                <span className="hide-sm">Reserved</span>
-                <span className="text-right">Qty</span>
-                <span className="text-right">Value</span>
+                <SortHeader view={openView} col="who">Customer · product</SortHeader>
+                <SortHeader view={openView} col="reserved" className="hide-sm">Reserved</SortHeader>
+                <SortHeader view={openView} col="qty" className="text-right">Qty</SortHeader>
+                <SortHeader view={openView} col="value" className="text-right">Value</SortHeader>
                 <span className="text-right">Actions</span>
               </GridRow>
 
-              {open.map((o) => {
+              {openView.rows.map((o) => {
                 const c = customerById.get(o.customer_id);
                 const p = productById.get(o.product_id);
                 const waiting = daysWaiting(o, today);
@@ -456,6 +478,8 @@ export default function StoreOrders() {
           )}
 
           {/* ── history ── */}
+          <NoMatches view={openView} />
+
           {done.length > 0 && (
             <>
               <div className="section__head" style={{ margin: "32px 0 12px" }}>
@@ -470,15 +494,16 @@ export default function StoreOrders() {
 
               {showDone && (
                 <>
+                  <TableFilter view={doneView} label="Filter finished orders" noun="orders" />
                   <GridRow cols={DONE_COLS} mobileCols={DONE_COLS_SM} as="header">
-                    <span>Date</span>
-                    <span>Customer · product</span>
-                    <span className="hide-sm">Status</span>
-                    <span className="text-right">Qty</span>
-                    <span className="text-right">Total</span>
-                    <span className="text-right hide-sm">Paid</span>
+                    <SortHeader view={doneView} col="when">Date</SortHeader>
+                    <SortHeader view={doneView} col="who">Customer · product</SortHeader>
+                    <SortHeader view={doneView} col="status" className="hide-sm">Status</SortHeader>
+                    <SortHeader view={doneView} col="qty" className="text-right">Qty</SortHeader>
+                    <SortHeader view={doneView} col="total" className="text-right">Total</SortHeader>
+                    <SortHeader view={doneView} col="paid" className="text-right hide-sm">Paid</SortHeader>
                   </GridRow>
-                  {done.map((o) => {
+                  {doneView.rows.map((o) => {
                     const c = customerById.get(o.customer_id);
                     const p = productById.get(o.product_id);
                     const when = (o.picked_up_date ?? o.cancelled_date ?? o.reserved_date)?.slice(0, 10) ?? "—";
@@ -502,6 +527,7 @@ export default function StoreOrders() {
                       </GridRow>
                     );
                   })}
+                  <NoMatches view={doneView} />
                 </>
               )}
             </>

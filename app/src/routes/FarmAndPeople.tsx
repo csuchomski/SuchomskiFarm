@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pill, Button, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
 import {
   FARM_ROLES,
@@ -102,6 +102,11 @@ export default function FarmAndPeople() {
   const owners = people.filter((p) => p.role === "owner").length;
   const changed = business !== null && name.trim() !== business.name;
   const canAdd = adding.email.trim().includes("@") && !busy;
+  const roleLabel = (role: string) => FARM_ROLES.find((r) => r.value === role)?.label ?? role;
+  const view = useTableView(people, [
+    { key: "person", value: (p) => p.name ?? p.email ?? null, text: (p) => `${p.name ?? ""} ${p.email ?? ""}` },
+    { key: "role", value: (p) => roleLabel(p.role) },
+  ]);
 
   // Not run(): a refused add has to leave the form filled in, so the typo can
   // be fixed rather than retyped, and a successful one has a password to show.
@@ -196,12 +201,13 @@ export default function FarmAndPeople() {
             {people.length} {people.length === 1 ? "person has" : "people have"} access to this farm.
           </p>
 
+          <TableFilter view={view} label="Filter people" placeholder="Filter by name, email, role…" noun="people" />
           <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-            <span>Person</span>
-            <span>Can do</span>
+            <SortHeader view={view} col="person">Person</SortHeader>
+            <SortHeader view={view} col="role">Can do</SortHeader>
           </GridRow>
 
-          {people.map((p) => {
+          {view.rows.map((p) => {
             const isMe = p.userId === userId;
             const lastOwner = p.role === "owner" && owners === 1;
             return (
@@ -244,9 +250,7 @@ export default function FarmAndPeople() {
                       ))}
                     </select>
                   ) : (
-                    <span style={{ fontSize: 14 }}>
-                      {FARM_ROLES.find((r) => r.value === p.role)?.label ?? p.role}
-                    </span>
+                    <span style={{ fontSize: 14 }}>{roleLabel(p.role)}</span>
                   )}
 
                   {isOwner && !isMe && !lastOwner ? (
@@ -298,6 +302,7 @@ export default function FarmAndPeople() {
               </GridRow>
             );
           })}
+          <NoMatches view={view} />
 
           {isOwner && handover && (
             <div className="fp-handover" role="status">

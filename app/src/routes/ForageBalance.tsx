@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Pill, Button, GridRow, Callout, SaveToast } from "../components/ui";
+import { Pill, Button, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
 import {
   fetchActivePlan,
@@ -156,6 +156,18 @@ export default function ForageBalance() {
     }
     return [...seen.values()];
   }, [lines]);
+
+  const lineView = useTableView(lines, [
+    {
+      key: "unit",
+      value: (l) => l.paddockName ?? "The whole farm",
+      text: (l) => `${l.paddockName ?? "The whole farm"} ${l.period.label ?? ""} ${l.period.start} ${l.period.end}`,
+    },
+    { key: "standing", value: (l) => l.supplyLbDm ?? l.supplyAum },
+    { key: "hay", value: (l) => l.hayLbDm },
+    { key: "eaten", value: (l) => l.demandLbDm ?? l.demandAum },
+    { key: "balance", value: (l) => l.balanceLbDm ?? l.balanceAum },
+  ]);
 
   const num = (s: string): number | null => {
     const t = s.trim();
@@ -412,15 +424,16 @@ export default function ForageBalance() {
 
           {lines.length > 0 && (
             <>
+              <TableFilter view={lineView} label="Filter the balance" placeholder="Filter by unit or period…" noun="lines" />
               <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-                <span>Unit and period</span>
-                <span className="text-right hide-sm">Standing</span>
-                <span className="text-right hide-sm">Hay</span>
-                <span className="text-right hide-sm">Eaten</span>
-                <span className="text-right">Balance</span>
+                <SortHeader view={lineView} col="unit">Unit and period</SortHeader>
+                <SortHeader view={lineView} col="standing" className="text-right hide-sm">Standing</SortHeader>
+                <SortHeader view={lineView} col="hay" className="text-right hide-sm">Hay</SortHeader>
+                <SortHeader view={lineView} col="eaten" className="text-right hide-sm">Eaten</SortHeader>
+                <SortHeader view={lineView} col="balance" className="text-right">Balance</SortHeader>
               </GridRow>
 
-              {lines.map((line) => (
+              {lineView.rows.map((line) => (
                 <GridRow key={`${line.paddockId ?? "farm"}|${line.period.start}|${line.period.end}`}
                   cols={COLS} mobileCols={COLS_SM} as="body">
                   <span style={{ minWidth: 0 }}>
@@ -459,6 +472,7 @@ export default function ForageBalance() {
                   </span>
                 </GridRow>
               ))}
+              <NoMatches view={lineView} />
 
               <p className="grz-optional" style={{ marginTop: 14 }}>
                 Standing, hay and eaten are pounds of dry matter unless marked AUM. The two units are

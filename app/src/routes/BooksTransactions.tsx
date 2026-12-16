@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, GridRow, StatTile } from "../components/ui";
+import { Button, Callout, GridRow, NoMatches, SortHeader, StatTile, TableFilter, useTableView } from "../components/ui";
 import {
   addTransaction,
   addTransactionType,
@@ -206,6 +206,29 @@ export default function BooksTransactions() {
     if (!a) return "unknown";
     return a.barn_name?.trim() || a.ear_tag;
   };
+
+  // Sorting and filtering the ledger. Amount sorts by its signed value, so
+  // the largest income and the largest expense sit at opposite ends.
+  const view = useTableView(rows, [
+    { key: "date", value: (t) => t.date },
+    { key: "note", value: (t) => t.note ?? "" },
+    { key: "category", value: (t) => t.category },
+    { key: "type", value: (t) => types.get(t.type.trim())?.label ?? t.type },
+    { key: "payer", value: (t) => t.payer },
+    { key: "account", value: (t) => t.account },
+    {
+      key: "attributed",
+      value: (t) => (attributionsByTx.get(t.id) ?? []).map((a) => animalLabel(a.animalId)).join(", "),
+    },
+    {
+      key: "amount",
+      value: (t) => {
+        const d = directionOf(t, types);
+        return d === "expense" ? -Math.abs(Number(t.amount)) : Math.abs(Number(t.amount));
+      },
+      text: (t) => String(t.amount),
+    },
+  ]);
 
   // The entry follows the page unless you deliberately point it elsewhere,
   // and switching business in the topbar resets it — otherwise a half-typed
@@ -684,18 +707,19 @@ export default function BooksTransactions() {
           )}
 
 
+          <TableFilter view={view} label="Filter transactions" noun="entries" />
           <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-            <span>Date</span>
-            <span>Description</span>
-            <span className="hide-sm">Category</span>
-            <span className="hide-sm">Type</span>
-            <span className="hide-sm">From / to</span>
-            <span className="hide-sm">Account</span>
-            <span className="hide-sm">Attributed to</span>
-            <span className="text-right">Amount</span>
+            <SortHeader view={view} col="date">Date</SortHeader>
+            <SortHeader view={view} col="note">Description</SortHeader>
+            <SortHeader view={view} col="category" className="hide-sm">Category</SortHeader>
+            <SortHeader view={view} col="type" className="hide-sm">Type</SortHeader>
+            <SortHeader view={view} col="payer" className="hide-sm">From / to</SortHeader>
+            <SortHeader view={view} col="account" className="hide-sm">Account</SortHeader>
+            <SortHeader view={view} col="attributed" className="hide-sm">Attributed to</SortHeader>
+            <SortHeader view={view} col="amount" className="text-right">Amount</SortHeader>
           </GridRow>
 
-          {rows.map((t) => {
+          {view.rows.map((t) => {
             const direction = directionOf(t, types);
             const sign = direction === "income" ? "+" : direction === "expense" ? "−" : "";
             const label = types.get(t.type.trim())?.label ?? t.type ?? "(blank)";
@@ -945,6 +969,7 @@ export default function BooksTransactions() {
             );
           })}
 
+          <NoMatches view={view} />
           {rows.length === 0 && (
             <p style={{ fontSize: 14, color: "var(--ink-muted)", padding: "16px 8px" }}>
               No transactions recorded for {business?.name ?? "this business"}.

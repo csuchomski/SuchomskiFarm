@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, GridRow, StatTile } from "../components/ui";
+import { Button, Callout, GridRow, StatTile, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchBusinessOverview, type BusinessOverview } from "../lib/books-data";
 import { useWorkspace } from "../lib/workspace";
 import { groupsForModules } from "../components/shell/nav";
@@ -54,6 +54,11 @@ export default function Overview() {
   }, [businessId]);
 
   const data = result.state === "ok" ? result.data : null;
+  const recentView = useTableView(data?.recent ?? EMPTY_RECENT, [
+    { key: "date", value: (t) => t.date },
+    { key: "entry", value: (t) => t.category || t.type, text: (t) => `${t.category} ${t.type} ${t.note ?? ""}` },
+    { key: "amount", value: (t) => Number(t.amount) },
+  ]);
   const month = new Date(`${todayIso()}T00:00:00`).toLocaleDateString(undefined, { month: "long" });
 
   // What this business type can actually reach, minus the sections nobody
@@ -126,12 +131,13 @@ export default function Overview() {
                 </p>
               ) : (
                 <>
+                  <TableFilter view={recentView} label="Filter recent entries" noun="entries" />
                   <GridRow cols="92px 1fr 100px" mobileCols="76px 1fr 84px" as="header">
-                    <span>Date</span>
-                    <span>Entry</span>
-                    <span className="text-right">Amount</span>
+                    <SortHeader view={recentView} col="date">Date</SortHeader>
+                    <SortHeader view={recentView} col="entry">Entry</SortHeader>
+                    <SortHeader view={recentView} col="amount" className="text-right">Amount</SortHeader>
                   </GridRow>
-                  {data.recent.map((t) => (
+                  {recentView.rows.map((t) => (
                     <GridRow key={t.id} cols="92px 1fr 100px" mobileCols="76px 1fr 84px" as="body">
                       <span className="mono" style={{ fontSize: 13 }}>
                         {t.date}
@@ -150,6 +156,7 @@ export default function Overview() {
                       </span>
                     </GridRow>
                   ))}
+                  <NoMatches view={recentView} />
                 </>
               )}
             </div>
@@ -228,3 +235,5 @@ export default function Overview() {
     </OpsShell>
   );
 }
+
+const EMPTY_RECENT: import("../lib/books-data").RealTransaction[] = [];

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GridRow, StatTile } from "../ui";
+import { GridRow, NoMatches, SortHeader, StatTile, TableFilter, useTableView } from "../ui";
 import { fetchProductionRecords, type RealProductionRecord } from "../../lib/milkings";
 import {
   buildMilkDays,
@@ -114,6 +114,12 @@ export function MilkSection({
   const priceCents = load.state === "ok" ? load.context.priceCents : 0;
   const summary = useMemo(() => summariseMilk(rows, priceCents), [rows, priceCents]);
   const milked = rows.filter((r) => r.recorded);
+  const view = useTableView(milked, [
+    { key: "date", value: (r) => r.date, text: (r) => `${r.date} ${lifeDate(r.date)}` },
+    { key: "gallons", value: (r) => r.gallons },
+    { key: "status", value: (r) => disposition(r) },
+    { key: "value", value: (r) => r.valueCents },
+  ]);
 
   if (load.state === "loading") {
     return <p style={{ fontSize: 13, color: "var(--ink-muted)" }}>Loading her milk…</p>;
@@ -188,13 +194,14 @@ export function MilkSection({
           </div>
 
           <div className="milk-table">
+            <TableFilter view={view} label="Filter her milk days" noun="days" />
             <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-              <span>Date</span>
-              <span className="text-right">Gallons</span>
-              <span className="hide-sm">Status</span>
-              <span className="text-right">Value</span>
+              <SortHeader view={view} col="date">Date</SortHeader>
+              <SortHeader view={view} col="gallons" className="text-right">Gallons</SortHeader>
+              <SortHeader view={view} col="status" className="hide-sm">Status</SortHeader>
+              <SortHeader view={view} col="value" className="text-right">Value</SortHeader>
             </GridRow>
-            {milked.map((row) => (
+            {view.rows.map((row) => (
               <GridRow key={row.key} cols={COLS} mobileCols={COLS_SM} as="body">
                 <span className="mono">
                   {lifeDate(row.date)}
@@ -209,6 +216,7 @@ export function MilkSection({
                 <span className="mono text-right">{money(row.valueCents)}</span>
               </GridRow>
             ))}
+            <NoMatches view={view} />
           </div>
 
           <p style={{ fontSize: 12, color: "var(--ink-faint)", marginTop: 12, maxWidth: "68ch" }}>

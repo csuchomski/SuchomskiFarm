@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, GridRow, StatTile } from "../components/ui";
+import { Button, Callout, GridRow, StatTile, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchBooksData, typeMap, type BooksData } from "../lib/books-data";
 import { accountBalances } from "../lib/books-report";
 import {
@@ -81,6 +81,21 @@ export default function BooksBalanceSheet() {
   }, [books, businessId, types]);
 
   const sheet = useMemo(() => buildBalanceSheet(balances, assets), [balances, assets]);
+
+  // Cash from the ledger and the assets entered here, as one list so they
+  // sort and filter together.
+  const assetRows = [
+    ...sheet.cash.map((c) => ({ key: `cash-${c.account}`, name: c.account, value: c.balance, asset: null })),
+    ...sheet.otherAssets.map((a) => ({ key: `asset-${a.id}`, name: a.name, value: Number(a.value), asset: a })),
+  ];
+  const assetView = useTableView(assetRows, [
+    { key: "name", value: (r) => r.name, text: (r) => `${r.name} ${r.asset ? "" : "cash ledger"}` },
+    { key: "value", value: (r) => r.value },
+  ]);
+  const liabilityView = useTableView(sheet.liabilities, [
+    { key: "name", value: (a) => a.name },
+    { key: "value", value: (a) => Number(a.value) },
+  ]);
 
   const problem = validateAsset({ name, value });
 
@@ -216,27 +231,26 @@ export default function BooksBalanceSheet() {
 
           {adding === "asset" && form}
 
+          <TableFilter view={assetView} label="Filter assets" noun="assets" />
           <GridRow cols={COLS} as="header">
-            <span>What</span>
-            <span className="text-right">Value</span>
+            <SortHeader view={assetView} col="name">What</SortHeader>
+            <SortHeader view={assetView} col="value" className="text-right">Value</SortHeader>
             <span className="text-right">Actions</span>
           </GridRow>
 
-          {sheet.cash.map((c) => (
-            <GridRow key={`cash-${c.account}`} cols={COLS} as="body">
-              <span style={{ minWidth: 0 }}>
-                <span style={{ fontSize: 15 }}>{c.account}</span>
-                <span style={{ fontSize: 13, color: "var(--ink-muted)" }}> · from the ledger</span>
-              </span>
-              <span className="mono text-right" style={{ color: c.balance < 0 ? "var(--red)" : undefined }}>
-                {money(c.balance)}
-              </span>
-              <span />
-            </GridRow>
-          ))}
-
-          {sheet.otherAssets.map((a) =>
-            editing === a.id ? (
+          {assetView.rows.map(({ key, name, value, asset: a }) =>
+            a === null ? (
+              <GridRow key={key} cols={COLS} as="body">
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ fontSize: 15 }}>{name}</span>
+                  <span style={{ fontSize: 13, color: "var(--ink-muted)" }}> · from the ledger</span>
+                </span>
+                <span className="mono text-right" style={{ color: value < 0 ? "var(--red)" : undefined }}>
+                  {money(value)}
+                </span>
+                <span />
+              </GridRow>
+            ) : editing === a.id ? (
               <div key={a.id}>{form}</div>
             ) : (
               <GridRow key={a.id} cols={COLS} as="body">
@@ -253,6 +267,7 @@ export default function BooksBalanceSheet() {
               </GridRow>
             ),
           )}
+          <NoMatches view={assetView} />
 
           {sheet.cash.length === 0 && sheet.otherAssets.length === 0 && (
             <p style={{ fontSize: 13, color: "var(--ink-muted)", padding: "12px 8px" }}>
@@ -285,12 +300,13 @@ export default function BooksBalanceSheet() {
             </p>
           ) : (
             <>
+              <TableFilter view={liabilityView} label="Filter liabilities" noun="liabilities" />
               <GridRow cols={COLS} as="header">
-                <span>What</span>
-                <span className="text-right">Owed</span>
+                <SortHeader view={liabilityView} col="name">What</SortHeader>
+                <SortHeader view={liabilityView} col="value" className="text-right">Owed</SortHeader>
                 <span className="text-right">Actions</span>
               </GridRow>
-              {sheet.liabilities.map((a) =>
+              {liabilityView.rows.map((a) =>
                 editing === a.id ? (
                   <div key={a.id}>{form}</div>
                 ) : (
@@ -313,6 +329,7 @@ export default function BooksBalanceSheet() {
                   </GridRow>
                 ),
               )}
+              <NoMatches view={liabilityView} />
             </>
           )}
 

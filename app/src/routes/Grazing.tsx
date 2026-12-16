@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
-import { Button, Callout, GridRow, Pill } from "../components/ui";
+import { Button, Callout, GridRow, NoMatches, Pill, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { useWorkspace } from "../lib/workspace";
 import {
   boardRows,
@@ -129,6 +129,27 @@ export default function Grazing() {
     });
   }, [load]);
 
+  // Unsorted is the board's own order: longest rested first, the mob's
+  // paddock last. A heading re-sorts; a third click comes back to it.
+  const view = useTableView(rows, [
+    {
+      key: "paddock",
+      value: (r) => r.paddock.name,
+      text: (r) =>
+        `${r.paddock.name} ${pastureNameOf(r.paddock, load.state === "ok" ? load.pastures : EMPTY_PASTURES) ?? ""} ${
+          r.occupant?.group?.name ?? ""
+        }`,
+    },
+    {
+      key: "rest",
+      // Never grazed is the longest rest there is; occupied has none.
+      value: (r) => (r.rest.state === "rested" ? r.rest.days : r.rest.state === "never" ? Number.MAX_SAFE_INTEGER : null),
+      text: restLabel,
+    },
+    { key: "last", value: (r) => r.lastGrazed },
+    { key: "residual", value: (r) => r.lastResidualIn },
+  ]);
+
   const group = load.state === "ok" ? (load.groups[0] ?? null) : null;
   const here = group && load.state === "ok" ? whereIs(group.id, load.events) : null;
   const herePaddock = here && load.state === "ok" ? load.paddocks.find((p) => p.id === here.paddockId) : null;
@@ -179,14 +200,15 @@ export default function Grazing() {
               is worth — none of which a form on a board can say. This page
               answers the other question: which paddock next, and is it ready. */}
 
+          <TableFilter view={view} label="Filter paddocks" placeholder="Filter by paddock, pasture, mob…" noun="paddocks" />
           <GridRow cols={COLS} mobileCols={COLS_SM} as="header">
-            <span>Paddock</span>
-            <span>Rest</span>
-            <span className="hide-sm">Last grazed</span>
-            <span className="text-right hide-sm">Residual</span>
+            <SortHeader view={view} col="paddock">Paddock</SortHeader>
+            <SortHeader view={view} col="rest">Rest</SortHeader>
+            <SortHeader view={view} col="last" className="hide-sm">Last grazed</SortHeader>
+            <SortHeader view={view} col="residual" className="text-right hide-sm">Residual</SortHeader>
           </GridRow>
 
-          {rows.map((r) => (
+          {view.rows.map((r) => (
             <GridRow key={r.paddock.id} cols={COLS} mobileCols={COLS_SM} as="body" highlight={r.occupant !== null}>
               <span style={{ minWidth: 0 }}>
                 <span className="serif" style={{ fontSize: 17 }}>
@@ -246,6 +268,7 @@ export default function Grazing() {
               </span>
             </GridRow>
           ))}
+          <NoMatches view={view} />
 
           {rows.length === 0 && (
             <p style={{ fontSize: 14, color: "var(--ink-muted)", padding: "16px 8px" }}>

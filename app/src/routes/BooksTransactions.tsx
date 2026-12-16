@@ -6,6 +6,7 @@ import {
   addTransaction,
   addTransactionType,
   deleteTransaction,
+  counterpartyLabel,
   directionOf,
   fetchBooksData,
   summarise,
@@ -573,10 +574,10 @@ export default function BooksTransactions() {
                 </datalist>
                 <input
                   className="entry-form__field"
-                  placeholder="Payer"
+                  placeholder={counterpartyLabel(direction)}
                   value={payer}
                   onChange={(e) => setPayer(e.target.value)}
-                  aria-label="Payer"
+                  aria-label={counterpartyLabel(direction)}
                   required
                 />
                 {/* Only this business's accounts. Still a datalist rather
@@ -610,8 +611,8 @@ export default function BooksTransactions() {
                 </button>
               </div>
               <p style={{ fontSize: 13, color: "var(--ink-muted)", marginTop: 8 }}>
-                Amount is entered positive; the type carries the direction. Payer is required — the column doesn't
-                accept nulls.
+                Amount is entered positive; the type carries the direction. Who paid you, or who you paid, is
+                required.
               </p>
 
               {showNewType && (
@@ -688,7 +689,7 @@ export default function BooksTransactions() {
             <span>Description</span>
             <span className="hide-sm">Category</span>
             <span className="hide-sm">Type</span>
-            <span className="hide-sm">Payer</span>
+            <span className="hide-sm">From / to</span>
             <span className="hide-sm">Account</span>
             <span className="hide-sm">Attributed to</span>
             <span className="text-right">Amount</span>
@@ -1084,10 +1085,10 @@ function EditPanel({
         </datalist>
         <input
           className="entry-form__field"
-          placeholder="Payer"
+          placeholder={counterpartyLabel(direction)}
           value={draft.payer}
           onChange={(e) => set("payer", e.target.value)}
-          aria-label="Edit payer"
+          aria-label={`Edit ${counterpartyLabel(direction).toLowerCase()}`}
           required
         />
         <input

@@ -203,6 +203,35 @@ export function validateSchedule(input: {
   return null;
 }
 
+/**
+ * A week's hand-over, as the farm records it: how much went, and how it was
+ * paid. Payment can be left blank (collected, not paid yet), but a method
+ * has to be one the farm takes. More than the weekly amount is allowed: the
+ * farm can hand over an extra gallon at the gate.
+ */
+export function validateHandOver(input: {
+  quantity: string;
+  paymentMethod: string;
+  amountPaid: string;
+  allowed: string[];
+}): string | null {
+  const raw = input.quantity.trim();
+  if (raw === "") return "How much did they take?";
+  const qty = Number(raw);
+  if (!Number.isFinite(qty)) return "The amount taken has to be a number.";
+  if (qty <= 0) return "To record that they took nothing, skip the week instead.";
+  if (input.paymentMethod !== "" && !input.allowed.includes(input.paymentMethod)) {
+    return `Payment has to be ${input.allowed.join(" or ")}.`;
+  }
+  const paidRaw = input.amountPaid.trim();
+  if (paidRaw !== "") {
+    const paid = Number(paidRaw);
+    if (!Number.isFinite(paid)) return "The amount paid has to be a number.";
+    if (paid < 0) return "The amount paid can't be negative.";
+  }
+  return null;
+}
+
 // ─── reads ─────────────────────────────────────────────────────────────
 
 export async function fetchSchedules(businessId: number): Promise<Schedule[]> {

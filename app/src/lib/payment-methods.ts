@@ -25,6 +25,9 @@ export interface PaymentMethodOption {
   active: boolean;
   sort_order: number;
   business_id: number;
+  /** Where to send the money — a Venmo profile, say. Shown to the customer
+   *  when they pick this method at pickup. https only (089). */
+  pay_link?: string | null;
 }
 
 /**
@@ -40,7 +43,7 @@ export const FALLBACK_PAYMENT_METHODS: PaymentMethodOption[] = [
 
 const missingTable = (message: string) => /does not exist|schema cache|not find the table/i.test(message);
 
-const COLUMNS = "code, label, active, sort_order, business_id";
+const COLUMNS = "code, label, active, sort_order, business_id, pay_link";
 
 /**
  * What one business takes.
@@ -186,4 +189,60 @@ export async function setMethodActive(
     .eq("business_id", businessId)
     .eq("code", code);
   if (error) throw new Error(`payment_methods: ${error.message}`);
+}
+
+// ─── where to pay ──────────────────────────────────────────────────────
+
+/**
+ * A payment link has to be a web address the customer can tap: https and
+ * nothing else, the same rule the database's check holds (089). A bare
+ * "venmo.com/u/name" is given its https:// rather than refused — that is how
+ * people copy it. Blank clears the link.
+ */
+export function cleanPayLink(raw: string): { link: string | null; problem: string | null } {
+  const t = raw.trim();
+  if (t === "") return { link: null, problem: null };
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
+  let url: URL;
+  try {
+    url = new URL(withScheme);
+  } catch {
+    return { link: null, problem: "That doesn't look like a web address." };
+  }
+  if (url.protocol !== "https:") return { link: null, problem: "The link has to start with https://." };
+  if (/\s/.test(withScheme) || !url.hostname.includes(".")) {
+    return { link: null, problem: "That doesn't look like a web address." };
+  }
+  if (withScheme.length > 300) return { link: null, problem: "That link is too long." };
+  return { link: withScheme, problem: null };
+}
+
+/** How the link reads on screen: the address without its https://. */
+export const payLinkText = (link: string): string => link.replace(/^https:\/\//, "").replace(/\/$/, "");
+
+export async function setPayLink(businessId: number, code: string, raw: string): Promise<void> {
+  const { link, problem } = cleanPayLink(raw);
+  if (problem) throw new Error(problem);
+  const { error } = await supabase
+    .from("payment_methods")
+    .update({ pay_link: link })
+    .eq("business_id", businessId)
+    .eq("code", code);
+  if (error) throw new Error(`payment_methods: ${error.message}`);
+}
+
+/**
+ * Whose payment page a link opens, when it's one the shop dresses in that
+ * service's own colours. Read from the address rather than the method's
+ * name: a method called "Venmo (Meghan)" still links to Venmo, and one
+ * called "Phone" that links to Venmo is still Venmo.
+ */
+export function payBrand(link: string): "venmo" | null {
+  let host: string;
+  try {
+    host = new URL(link).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  return host === "venmo.com" || host.endsWith(".venmo.com") ? "venmo" : null;
 }

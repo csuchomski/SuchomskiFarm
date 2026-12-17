@@ -3,9 +3,12 @@ import { Pill, Button, GridRow, Callout, SaveToast, NoMatches, SortHeader, Table
 import { useWorkspace } from "../lib/workspace";
 import {
   addPaymentMethod,
+  cleanPayLink,
   fetchAllPaymentMethods,
+  payLinkText,
   renamePaymentMethod,
   setMethodActive,
+  setPayLink,
   validateMethod,
   type PaymentMethodOption,
 } from "../lib/payment-methods";
@@ -44,6 +47,10 @@ export default function Payments() {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editLabel, setEditLabel] = useState("");
+  // Where a customer pays this method — a Venmo profile, say. One row at a
+  // time, like renaming.
+  const [linking, setLinking] = useState<string | null>(null);
+  const [linkDraft, setLinkDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -75,6 +82,7 @@ export default function Payments() {
       setNote(said);
       setAdding(false);
       setEditing(null);
+      setLinking(null);
       setDraft("");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -90,6 +98,7 @@ export default function Payments() {
   ]);
   const onOffer = methods.filter((m) => m.active).length;
   const problem = validateMethod(draft, methods);
+  const linkProblem = linking === null ? null : cleanPayLink(linkDraft).problem;
 
   return (
     <>
@@ -148,6 +157,33 @@ export default function Payments() {
                     )}
                   </>
                 )}
+                {linking === m.code ? (
+                  <label style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 8, maxWidth: 360 }}>
+                    <span className="eyebrow">Where customers pay</span>
+                    <input
+                      value={linkDraft}
+                      onChange={(e) => setLinkDraft(e.target.value)}
+                      aria-label={`Payment link for ${m.label}`}
+                      placeholder="https://venmo.com/u/your-name"
+                      inputMode="url"
+                      autoComplete="off"
+                      style={{ width: "100%" }}
+                    />
+                    <span style={{ fontSize: 12.5, color: linkProblem ? "var(--red)" : "var(--ink-muted)" }}>
+                      {linkProblem ??
+                        `Shown to a customer who picks ${m.label} at pickup. Leave it blank for none.`}
+                    </span>
+                  </label>
+                ) : (
+                  m.pay_link && (
+                    <span className="mono" style={{ display: "block", fontSize: 12, color: "var(--ink-muted)", overflowWrap: "anywhere" }}>
+                      pays at{" "}
+                      <a href={m.pay_link} target="_blank" rel="noopener noreferrer">
+                        {payLinkText(m.pay_link)}
+                      </a>
+                    </span>
+                  )
+                )}
               </span>
 
               <span className="mono hide-sm" style={{ fontSize: 13, color: "var(--ink-muted)" }}>
@@ -156,7 +192,28 @@ export default function Payments() {
 
               <span className="gnd-row-acts">
                 {isOwner &&
-                  (editing === m.code ? (
+                  (linking === m.code ? (
+                    <>
+                      <button
+                        type="button"
+                        className="link-button mono"
+                        disabled={busy || linkProblem !== null}
+                        onClick={() =>
+                          void run(
+                            () => setPayLink(businessId!, m.code, linkDraft),
+                            cleanPayLink(linkDraft).link
+                              ? `Customers who pick ${m.label} see where to pay now.`
+                              : `${m.label} has no payment link now.`,
+                          )
+                        }
+                      >
+                        save
+                      </button>
+                      <button type="button" className="link-button mono" onClick={() => setLinking(null)}>
+                        cancel
+                      </button>
+                    </>
+                  ) : editing === m.code ? (
                     <>
                       <button
                         type="button"
@@ -188,9 +245,22 @@ export default function Payments() {
                         onClick={() => {
                           setEditing(m.code);
                           setEditLabel(m.label);
+                          setLinking(null);
                         }}
                       >
                         rename
+                      </button>
+                      <button
+                        type="button"
+                        className="link-button mono"
+                        aria-label={`payment link for ${m.label}`}
+                        onClick={() => {
+                          setLinking(m.code);
+                          setLinkDraft(m.pay_link ?? "");
+                          setEditing(null);
+                        }}
+                      >
+                        link
                       </button>
                       {/* Neutral, not red: red is what Ground spends on
                           `remove`, and retiring a method takes nothing away —

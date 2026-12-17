@@ -49,6 +49,7 @@ const fetchAllPaymentMethods = vi.fn(async (_b: number) => methods);
 const addPaymentMethod = vi.fn(async (_b: number, _label: string) => undefined);
 const renamePaymentMethod = vi.fn(async (_b: number, _c: string, _l: string) => undefined);
 const setMethodActive = vi.fn(async (_b: number, _c: string, _a: boolean) => undefined);
+const setPayLink = vi.fn(async (_b: number, _c: string, _l: string) => undefined);
 
 vi.mock("../lib/payment-methods", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/payment-methods")>()),
@@ -56,6 +57,7 @@ vi.mock("../lib/payment-methods", async (importOriginal) => ({
   addPaymentMethod: (b: number, l: string) => addPaymentMethod(b, l),
   renamePaymentMethod: (b: number, c: string, l: string) => renamePaymentMethod(b, c, l),
   setMethodActive: (b: number, c: string, a: boolean) => setMethodActive(b, c, a),
+  setPayLink: (b: number, c: string, l: string) => setPayLink(b, c, l),
 }));
 
 beforeEach(() => {
@@ -128,6 +130,31 @@ describe("deciding what the farm takes", () => {
     );
   });
 
+  it("gives a method a link to pay at, tidied, and shows it on the row", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "payment link for Venmo to Meghan" }));
+    const input = screen.getByLabelText("Payment link for Venmo to Meghan");
+    // Not a web address: said so, and save holds off.
+    fireEvent.change(input, { target: { value: "http://venmo.com/u/x" } });
+    expect(screen.getByText(/has to start with https/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "save" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(input, { target: { value: "venmo.com/u/Chris-Suchomski" } });
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() =>
+      expect(setPayLink).toHaveBeenCalledWith(5, "Venmo", "venmo.com/u/Chris-Suchomski"),
+    );
+  });
+
+  it("shows the link a method already has", async () => {
+    methods = methods.map((m) =>
+      m.code === "Venmo" ? { ...m, pay_link: "https://venmo.com/u/Chris-Suchomski" } : m,
+    );
+    await mount();
+    const link = screen.getByRole("link", { name: "venmo.com/u/Chris-Suchomski" }) as HTMLAnchorElement;
+    expect(link.href).toBe("https://venmo.com/u/Chris-Suchomski");
+  });
+
   it("retires rather than deletes", async () => {
     await mount();
     expect(screen.queryByRole("button", { name: "remove Cash at the gate" })).toBeNull();
@@ -158,6 +185,7 @@ describe("who may decide", () => {
     expect(screen.queryByRole("button", { name: "Another way to pay" })).toBeNull();
     expect(screen.queryByRole("button", { name: "retire Cash at the gate" })).toBeNull();
     expect(screen.queryByRole("button", { name: "rename Venmo to Meghan" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "payment link for Venmo to Meghan" })).toBeNull();
     // and still shows the list, which is worth reading
     expect(screen.getByText("Cash at the gate")).toBeTruthy();
   });

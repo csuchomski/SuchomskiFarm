@@ -21,11 +21,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const result: { data: unknown; error: { message: string } | null } = { data: null, error: null };
 const filters: { businessId: number | null }[] = [];
+const selected: string[] = [];
 
 vi.mock("./supabase", () => ({
   supabase: {
     from: () => ({
-      select: () => {
+      select: (columns: string) => {
+        selected.push(columns);
         const rows = {
           eq: (_col: string, value: number) => {
             filters.push({ businessId: value });
@@ -55,6 +57,7 @@ afterEach(() => {
   result.data = null;
   result.error = null;
   filters.length = 0;
+  selected.length = 0;
 });
 
 describe("fetchPaymentMethods", () => {
@@ -110,6 +113,13 @@ describe("fetchShopPaymentMethods", () => {
     expect(await fetchShopPaymentMethods()).toHaveLength(2);
     expect(filters).toEqual([{ businessId: null }]);
   });
+
+  it("asks for where to pay along with each method, for the pickup form", async () => {
+    result.data = [];
+    const { fetchShopPaymentMethods } = await load();
+    await fetchShopPaymentMethods();
+    expect(selected[0]).toMatch(/\bpay_link\b/);
+  });
 });
 
 describe("methodsFor", () => {
@@ -135,5 +145,55 @@ describe("methodCodes", () => {
   it("is just the codes, which is what validation compares against", async () => {
     const { methodCodes } = await load();
     expect(methodCodes([method({ code: "Check", label: "Cheque" })])).toEqual(["Check"]);
+  });
+});
+
+describe("cleanPayLink", () => {
+  it("keeps an https address as it is", async () => {
+    const { cleanPayLink } = await load();
+    expect(cleanPayLink("https://venmo.com/u/Chris-Suchomski")).toEqual({
+      link: "https://venmo.com/u/Chris-Suchomski",
+      problem: null,
+    });
+  });
+
+  it("adds the https:// people leave off when they copy an address", async () => {
+    const { cleanPayLink } = await load();
+    expect(cleanPayLink("  venmo.com/u/Chris-Suchomski ").link).toBe("https://venmo.com/u/Chris-Suchomski");
+  });
+
+  it("clears the link when it's left blank", async () => {
+    const { cleanPayLink } = await load();
+    expect(cleanPayLink("   ")).toEqual({ link: null, problem: null });
+  });
+
+  it("refuses anything that isn't an https web address — it becomes a link a customer taps", async () => {
+    const { cleanPayLink } = await load();
+    expect(cleanPayLink("http://venmo.com/u/x").problem).toMatch(/https/);
+    expect(cleanPayLink("javascript:alert(1)").problem).toMatch(/https/);
+    expect(cleanPayLink("Chris Suchomski").problem).toMatch(/web address/);
+    expect(cleanPayLink("venmo").problem).toMatch(/web address/);
+    expect(cleanPayLink(`https://venmo.com/${"x".repeat(300)}`).problem).toMatch(/too long/);
+  });
+
+  it("reads the address without its https://", async () => {
+    const { payLinkText } = await load();
+    expect(payLinkText("https://venmo.com/u/Chris-Suchomski/")).toBe("venmo.com/u/Chris-Suchomski");
+  });
+});
+
+describe("payBrand", () => {
+  it("knows a Venmo link by its address, whatever the method is called", async () => {
+    const { payBrand } = await load();
+    expect(payBrand("https://venmo.com/u/Chris-Suchomski")).toBe("venmo");
+    expect(payBrand("https://account.venmo.com/u/Chris-Suchomski")).toBe("venmo");
+  });
+
+  it("dresses nothing else as Venmo, including look-alikes", async () => {
+    const { payBrand } = await load();
+    expect(payBrand("https://cash.app/$farm")).toBeNull();
+    expect(payBrand("https://venmo.com.example.net/u/x")).toBeNull();
+    expect(payBrand("https://notvenmo.com/u/x")).toBeNull();
+    expect(payBrand("not a link")).toBeNull();
   });
 });

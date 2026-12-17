@@ -433,6 +433,83 @@
   margin: 4px 0 10px;
 }
 
+/* Where to pay, once they've said how. Outlined rather than filled so it
+   doesn't read as the Confirm pickup button under it. */
+.shop-paylink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 0 12px;
+}
+
+.shop-paylink__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--herd-green);
+  color: var(--herd-green);
+  font: 500 14px/1 var(--font-sans);
+  text-decoration: none;
+}
+
+.shop-paylink__btn:hover {
+  background: var(--herd-green);
+  color: var(--paper);
+}
+
+.shop-paylink__btn:focus-visible {
+  outline: 2px solid var(--herd-green);
+  outline-offset: 2px;
+}
+
+/* Venmo's own blue, #008CFF (venmo.com/about/brand), with its wordmark in
+   white. White on that blue is 3.4:1 — enough for large bold text and no
+   smaller, so the words are 19px bold. */
+.shop-paylink__btn--venmo {
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-color: #008cff;
+  border-radius: 24px;
+  background: #008cff;
+  color: #fff;
+  font: 700 19px/1 var(--font-sans);
+}
+
+.shop-paylink__btn--venmo:hover {
+  border-color: #0074d4;
+  background: #0074d4;
+  color: #fff;
+}
+
+.shop-paylink__btn--venmo:focus-visible {
+  outline-color: #008cff;
+}
+
+.shop-paylink__venmo {
+  display: block;
+  height: 19px;
+  width: auto;
+  aspect-ratio: 24 / 4.95;
+  /* The letters sit on the text's baseline rather than its middle. */
+  margin-top: 3px;
+}
+
+.shop-paylink__addr {
+  font-size: 12px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .shop-paylink__btn {
+    flex: 1 1 100%;
+  }
+}
+
 /* History rows: the amount sits opposite the product, matching the open
    pickup above it, with the shortfall under it when there is one. */
 

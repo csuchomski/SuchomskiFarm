@@ -181,3 +181,19 @@ describe("cleanPayLink", () => {
     expect(payLinkText("https://venmo.com/u/Chris-Suchomski/")).toBe("venmo.com/u/Chris-Suchomski");
   });
 });
+
+describe("payBrand", () => {
+  it("knows a Venmo link by its address, whatever the method is called", async () => {
+    const { payBrand } = await load();
+    expect(payBrand("https://venmo.com/u/Chris-Suchomski")).toBe("venmo");
+    expect(payBrand("https://account.venmo.com/u/Chris-Suchomski")).toBe("venmo");
+  });
+
+  it("dresses nothing else as Venmo, including look-alikes", async () => {
+    const { payBrand } = await load();
+    expect(payBrand("https://cash.app/$farm")).toBeNull();
+    expect(payBrand("https://venmo.com.example.net/u/x")).toBeNull();
+    expect(payBrand("https://notvenmo.com/u/x")).toBeNull();
+    expect(payBrand("not a link")).toBeNull();
+  });
+});

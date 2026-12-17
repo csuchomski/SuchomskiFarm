@@ -230,3 +230,19 @@ export async function setPayLink(businessId: number, code: string, raw: string):
     .eq("code", code);
   if (error) throw new Error(`payment_methods: ${error.message}`);
 }
+
+/**
+ * Whose payment page a link opens, when it's one the shop dresses in that
+ * service's own colours. Read from the address rather than the method's
+ * name: a method called "Venmo (Meghan)" still links to Venmo, and one
+ * called "Phone" that links to Venmo is still Venmo.
+ */
+export function payBrand(link: string): "venmo" | null {
+  let host: string;
+  try {
+    host = new URL(link).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+  return host === "venmo.com" || host.endsWith(".venmo.com") ? "venmo" : null;
+}

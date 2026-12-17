@@ -465,6 +465,39 @@
   outline-offset: 2px;
 }
 
+/* Venmo's own blue, #008CFF (venmo.com/about/brand), with its wordmark in
+   white. White on that blue is 3.4:1 — enough for large bold text and no
+   smaller, so the words are 19px bold. */
+.shop-paylink__btn--venmo {
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-color: #008cff;
+  border-radius: 24px;
+  background: #008cff;
+  color: #fff;
+  font: 700 19px/1 var(--font-sans);
+}
+
+.shop-paylink__btn--venmo:hover {
+  border-color: #0074d4;
+  background: #0074d4;
+  color: #fff;
+}
+
+.shop-paylink__btn--venmo:focus-visible {
+  outline-color: #008cff;
+}
+
+.shop-paylink__venmo {
+  display: block;
+  height: 19px;
+  width: auto;
+  aspect-ratio: 24 / 4.95;
+  /* The letters sit on the text's baseline rather than its middle. */
+  margin-top: 3px;
+}
+
 .shop-paylink__addr {
   font-size: 12px;
   color: var(--ink-muted);

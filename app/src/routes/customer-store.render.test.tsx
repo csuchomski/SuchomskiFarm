@@ -286,7 +286,10 @@ vi.mock("../lib/payment-methods", async (importOriginal) => ({
       code: "Venmo", label: "Venmo", active: true, sort_order: 20, business_id: 5,
       pay_link: "https://venmo.com/u/Chris-Suchomski",
     },
-    { code: "Check", label: "Check", active: true, sort_order: 30, business_id: 5 },
+    {
+      code: "Check", label: "Check", active: true, sort_order: 30, business_id: 5,
+      pay_link: "https://pay.example.com/suchomski",
+    },
     { code: "Zelle", label: "Zelle", active: true, sort_order: 10, business_id: 13 },
   ]),
 }));
@@ -485,15 +488,23 @@ describe("Collecting an order", () => {
     fireEvent.click(buttons[buttons.length - 1]);
 
     // Nothing until they say how they paid.
-    expect(screen.queryByRole("link", { name: /on Venmo/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Venmo/ })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Venmo" } });
-    const link = screen.getByRole("link", { name: /Pay \$20\.00 on Venmo/ }) as HTMLAnchorElement;
+    // In Venmo's blue, with Venmo's wordmark read out as "Venmo".
+    const link = screen.getByRole("link", { name: "Pay $20.00 with Venmo" }) as HTMLAnchorElement;
     expect(link.href).toBe("https://venmo.com/u/Chris-Suchomski");
+    expect(link.className).toContain("shop-paylink__btn--venmo");
+    expect(link.querySelector("svg[aria-label='Venmo']")).not.toBeNull();
     // Opens Venmo beside the shop, not in place of it, and hands it nothing.
     expect(link.target).toBe("_blank");
     expect(link.rel).toContain("noopener");
     expect(screen.getByText("venmo.com/u/Chris-Suchomski")).toBeTruthy();
+
+    // A link that isn't Venmo's gets a plain button, not Venmo's colours.
+    fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Check" } });
+    const plain = screen.getByRole("link", { name: /Pay \$20\.00 on Check/ }) as HTMLAnchorElement;
+    expect(plain.className).not.toContain("venmo");
 
     // A method with no link shows none.
     fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Cash" } });

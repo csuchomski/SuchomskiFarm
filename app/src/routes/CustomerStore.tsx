@@ -54,6 +54,7 @@ import { fetchMyJars, jarRule, jarsFor, jarWords } from "../lib/jars";
 import { GRAZERBOOK_URL, storeBuildFarm } from "../lib/store-sites";
 import "./customer-store.css";
 import { todayLocal } from "../lib/local-time";
+import { qrPath, venmoNote, venmoPayLinks, venmoUser } from "../lib/venmo";
 
 type Fetch =
   | { state: "loading" }
@@ -839,6 +840,7 @@ export default function CustomerStore() {
                 </div>
                 {isCollecting ? (
                   <CollectForm
+                    farmName={farmName}
                     name={productName(sch.product_id)}
                     unit={productUnit(sch.product_id)}
                     ordered={sch.quantity}
@@ -935,6 +937,7 @@ export default function CustomerStore() {
             </div>
             {isCollecting ? (
               <CollectForm
+                farmName={farmName}
                 name={productName(o.product_id)}
                 unit={productUnit(o.product_id)}
                 ordered={o.quantity}
@@ -1148,7 +1151,10 @@ function CollectForm({
   busy,
   onConfirm,
   onCancel,
+  farmName = null,
 }: {
+  /** Whose pickup this is, for the note on a Venmo payment. */
+  farmName?: string | null;
   name: string;
   unit: string;
   ordered: number;
@@ -1175,6 +1181,17 @@ function CollectForm({
   // again here although the database only stores https: it becomes a link.
   const chosen = methods.find((m) => m.code === method) ?? null;
   const payLink = chosen?.pay_link ? cleanPayLink(chosen.pay_link).link : null;
+  // A Venmo payment with the amount and a note already in it, when the
+  // amount is known and the link names a Venmo user.
+  const venmoName = payLink && payBrand(payLink) === "venmo" ? venmoUser(payLink) : null;
+  const venmo =
+    venmoName && due !== null && due > 0
+      ? venmoPayLinks(
+          venmoName,
+          due,
+          venmoNote({ product: name, quantity: typed, unit, todayIso: todayLocal(), farm: farmName }),
+        )
+      : null;
 
   return (
     <div className="shop-collect">
@@ -1226,20 +1243,37 @@ function CollectForm({
       </div>
 
       {chosen && payLink && (
-        <div className="shop-paylink">
+        <div className={`shop-paylink${venmo ? " shop-paylink--scan" : ""}`}>
           {payBrand(payLink) === "venmo" ? (
-            <a
-              className="shop-paylink__btn shop-paylink__btn--venmo"
-              // Said in full: the wordmark is a picture, and text run
-              // straight into it reads as "withVenmo".
-              aria-label={due === null ? "Pay with Venmo" : `Pay $${due.toFixed(2)} with Venmo`}
-              href={payLink}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {due === null ? "Pay with" : `Pay $${due.toFixed(2)} with`}
-              <VenmoWordmark />
-            </a>
+            <>
+              <a
+                className="shop-paylink__btn shop-paylink__btn--venmo shop-paylink__phone"
+                // Said in full: the wordmark is a picture, and text run
+                // straight into it reads as "withVenmo".
+                aria-label={due === null ? "Pay with Venmo" : `Pay $${due.toFixed(2)} with Venmo`}
+                href={venmo?.app ?? payLink}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {due === null ? "Pay with" : `Pay $${due.toFixed(2)} with`}
+                <VenmoWordmark />
+              </a>
+              {/* At a computer the shop stays on screen: the customer scans
+                  this with their phone. Shown in place of the button only
+                  where there's a mouse (see customer-store.css). */}
+              {venmo && due !== null && (
+                <div className="shop-paylink__desk">
+                  <QrCode text={venmo.app} label={`QR code to pay $${due.toFixed(2)} with Venmo`} />
+                  <div className="shop-paylink__scan-words">
+                    <strong>Scan to pay ${due.toFixed(2)} with Venmo</strong>
+                    <span>Point your phone's camera at the code. Venmo opens with the amount and a note filled in.</span>
+                    <a href={venmo.web} target="_blank" rel="noopener noreferrer">
+                      No phone handy? Pay on venmo.com ↗
+                    </a>
+                  </div>
+                </div>
+              )}
+            </>
           ) : (
             <a className="shop-paylink__btn" href={payLink} target="_blank" rel="noopener noreferrer">
               {due === null ? `Pay on ${chosen.label}` : `Pay $${due.toFixed(2)} on ${chosen.label}`}
@@ -1271,6 +1305,17 @@ function CollectForm({
         {problem ?? "Confirm this once you've actually got it and paid."}
       </p>
     </div>
+  );
+}
+
+/** A QR code for a phone camera: dark on white whatever the page around it. */
+function QrCode({ text, label }: { text: string; label: string }) {
+  const { size, d } = qrPath(text);
+  return (
+    <svg className="shop-qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges">
+      <rect width={size} height={size} fill="#fff" />
+      <path d={d} fill="#111" />
+    </svg>
   );
 }
 

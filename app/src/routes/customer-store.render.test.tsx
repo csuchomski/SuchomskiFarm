@@ -493,13 +493,33 @@ describe("Collecting an order", () => {
     fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Venmo" } });
     // In Venmo's blue, with Venmo's wordmark read out as "Venmo".
     const link = screen.getByRole("link", { name: "Pay $20.00 with Venmo" }) as HTMLAnchorElement;
-    expect(link.href).toBe("https://venmo.com/u/Chris-Suchomski");
+    // Pre-filled: the farm, the amount and a note, not just the profile.
+    const url = new URL(link.href);
+    expect(url.origin + url.pathname).toBe("https://venmo.com/Chris-Suchomski");
+    expect(url.searchParams.get("txn")).toBe("pay");
+    expect(url.searchParams.get("amount")).toBe("20.00");
+    expect(url.searchParams.get("note")).toMatch(/^Milk pickup, 2 gallon, [A-Z][a-z]{2} \d{1,2}/);
     expect(link.className).toContain("shop-paylink__btn--venmo");
     expect(link.querySelector("svg[aria-label='Venmo']")).not.toBeNull();
     // Opens Venmo beside the shop, not in place of it, and hands it nothing.
     expect(link.target).toBe("_blank");
     expect(link.rel).toContain("noopener");
     expect(screen.getByText("venmo.com/u/Chris-Suchomski")).toBeTruthy();
+
+    // For a computer: a code to scan with a phone, carrying the same
+    // payment, and Venmo's website for anyone without a phone to hand.
+    expect(screen.getByRole("img", { name: "QR code to pay $20.00 with Venmo" })).toBeTruthy();
+    expect(screen.getByText("Scan to pay $20.00 with Venmo")).toBeTruthy();
+    const web = new URL((screen.getByRole("link", { name: /Pay on venmo\.com/ }) as HTMLAnchorElement).href);
+    expect(web.origin + web.pathname).toBe("https://account.venmo.com/pay");
+    expect(web.searchParams.get("recipients")).toBe("Chris-Suchomski");
+    expect(web.searchParams.get("amount")).toBe("20.00");
+
+    // A short pickup re-prices the payment too.
+    fireEvent.change(screen.getByLabelText("Quantity of Milk picked up"), { target: { value: "1.5" } });
+    const shorter = screen.getByRole("link", { name: "Pay $15.00 with Venmo" }) as HTMLAnchorElement;
+    expect(new URL(shorter.href).searchParams.get("amount")).toBe("15.00");
+    fireEvent.change(screen.getByLabelText("Quantity of Milk picked up"), { target: { value: "2" } });
 
     // A link that isn't Venmo's gets a plain button, not Venmo's colours.
     fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Check" } });

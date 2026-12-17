@@ -282,7 +282,10 @@ vi.mock("../lib/payment-methods", async (importOriginal) => ({
   // composite key now refuses.
   fetchShopPaymentMethods: vi.fn(async () => [
     { code: "Cash", label: "Cash", active: true, sort_order: 10, business_id: 5 },
-    { code: "Venmo", label: "Venmo", active: true, sort_order: 20, business_id: 5 },
+    {
+      code: "Venmo", label: "Venmo", active: true, sort_order: 20, business_id: 5,
+      pay_link: "https://venmo.com/u/Chris-Suchomski",
+    },
     { code: "Check", label: "Check", active: true, sort_order: 30, business_id: 5 },
     { code: "Zelle", label: "Zelle", active: true, sort_order: 10, business_id: 13 },
   ]),
@@ -474,6 +477,27 @@ describe("Collecting an order", () => {
 
     const select = screen.getByLabelText("How you paid") as HTMLSelectElement;
     expect([...select.options].map((o) => o.value)).toEqual(["", "Cash", "Venmo", "Check"]);
+  });
+
+  it("shows where to pay, with the amount, once they pick a method that has a link", async () => {
+    await openPickupTab();
+    const buttons = screen.getAllByRole("button", { name: "I've picked this up" });
+    fireEvent.click(buttons[buttons.length - 1]);
+
+    // Nothing until they say how they paid.
+    expect(screen.queryByRole("link", { name: /on Venmo/ })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Venmo" } });
+    const link = screen.getByRole("link", { name: /Pay \$20\.00 on Venmo/ }) as HTMLAnchorElement;
+    expect(link.href).toBe("https://venmo.com/u/Chris-Suchomski");
+    // Opens Venmo beside the shop, not in place of it, and hands it nothing.
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toContain("noopener");
+    expect(screen.getByText("venmo.com/u/Chris-Suchomski")).toBeTruthy();
+
+    // A method with no link shows none.
+    fireEvent.change(screen.getByLabelText("How you paid"), { target: { value: "Cash" } });
+    expect(screen.queryByRole("link", { name: /Pay \$/ })).toBeNull();
   });
 
   it("sends the quantity, the method and the money the price implies", async () => {

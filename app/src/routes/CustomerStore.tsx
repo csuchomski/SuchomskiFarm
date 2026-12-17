@@ -41,9 +41,11 @@ import {
 } from "../lib/schedules";
 import { amountDue, completePickup, validateCollection } from "../lib/orders";
 import {
+  cleanPayLink,
   fetchShopPaymentMethods,
   methodCodes,
   methodsFor,
+  payLinkText,
   type PaymentMethodOption,
 } from "../lib/payment-methods";
 import { maxOffer, quantityLabel, quantityOptions, stepFor } from "../lib/quantities";
@@ -1168,6 +1170,10 @@ function CollectForm({
   const due = Number.isFinite(typed) && typed > 0 ? amountDue(price, typed) : null;
   const short = Number.isFinite(typed) && typed > 0 && typed < ordered;
   const jars = Number.isFinite(typed) ? jarsFor(typed, jarsPerUnit) : null;
+  // Where to send the money, when the farm has said for this method. Checked
+  // again here although the database only stores https: it becomes a link.
+  const chosen = methods.find((m) => m.code === method) ?? null;
+  const payLink = chosen?.pay_link ? cleanPayLink(chosen.pay_link).link : null;
 
   return (
     <div className="shop-collect">
@@ -1217,6 +1223,16 @@ function CollectForm({
         {due === null ? "No price set — the farm will sort this out." : `That's $${due.toFixed(2)}.`}
         {short && ` ${Math.round((ordered - typed) * 1000) / 1000} ${unit} goes back on the shelf.`}
       </div>
+
+      {chosen && payLink && (
+        <div className="shop-paylink">
+          <a className="shop-paylink__btn" href={payLink} target="_blank" rel="noopener noreferrer">
+            {due === null ? `Pay on ${chosen.label}` : `Pay $${due.toFixed(2)} on ${chosen.label}`}
+            <span aria-hidden="true" style={{ marginLeft: 6 }}>↗</span>
+          </a>
+          <span className="shop-paylink__addr mono">{payLinkText(payLink)}</span>
+        </div>
+      )}
 
       {/* What this pickup does to their jar count, said before it happens.
           Nothing for a pickup in their own jars: none of the farm's go out. */}

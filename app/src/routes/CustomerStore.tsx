@@ -343,11 +343,16 @@ export default function CustomerStore() {
     }
   };
 
+  /** What the Reserve pick list offers: a step at a time (half gallons for
+   *  milk, dozens for eggs), up to what's left on the shelf. */
+  const reserveOptions = (product: ShopProduct) => quantityOptions(stepFor(product), product.available);
+
   const handleReserve = async (product: ShopProduct) => {
     if (!userId) return;
-    const raw = qty[product.id];
-    const quantity = raw ? Number(raw) : 1;
-    if (!Number.isFinite(quantity) || quantity <= 0) return;
+    // Only a quantity off the list: nothing picked reserves nothing, rather
+    // than the 1 an empty box used to mean.
+    const quantity = Number(qty[product.id]);
+    if (!reserveOptions(product).includes(quantity)) return;
 
     setBusyId(product.id);
     setActionError(null);
@@ -651,19 +656,34 @@ export default function CustomerStore() {
                 <p style={{ fontSize: 13, color: "var(--ink-muted)", marginTop: 12 }}>
                   Nothing on hand right now — check back after the next batch.
                 </p>
+              ) : reserveOptions(p).length === 0 ? (
+                // Some on hand, but less than one step — a third of a gallon
+                // can't be reserved by the half gallon.
+                <p style={{ fontSize: 13, color: "var(--ink-muted)", marginTop: 12 }}>
+                  {`Less than ${quantityLabel(stepFor(p), p.unit)} left — check back after the next batch.`}
+                </p>
               ) : (
                 <div className="shop-product__actions">
-                  <input
+                  {/* A pick list rather than a number box: milk goes by the
+                      half gallon, and it can't offer more than is left. */}
+                  <select
                     className="shop-qty-field"
-                    type="number"
-                    min="1"
-                    max={p.available}
-                    placeholder="Qty"
                     value={qty[p.id] ?? ""}
                     onChange={(e) => setQty((q) => ({ ...q, [p.id]: e.target.value }))}
                     aria-label={`Quantity of ${p.name}`}
-                  />
-                  <button className="shop-reserve-btn" onClick={() => void handleReserve(p)} disabled={busyId === p.id}>
+                  >
+                    <option value="">Qty</option>
+                    {reserveOptions(p).map((n) => (
+                      <option key={n} value={String(n)}>
+                        {quantityLabel(n, p.unit)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="shop-reserve-btn"
+                    onClick={() => void handleReserve(p)}
+                    disabled={busyId === p.id || !reserveOptions(p).includes(Number(qty[p.id]))}
+                  >
                     {busyId === p.id ? "Reserving…" : "Reserve"}
                   </button>
                 </div>

@@ -498,6 +498,52 @@
   margin-top: 3px;
 }
 
+/* At a computer — a mouse, not a finger — the code to scan replaces the
+   button: the customer pays on their phone and the shop stays put. On a
+   phone the button is the quicker way, so the code stays out of sight. */
+.shop-paylink__desk {
+  display: none;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 18px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+}
+
+.shop-qr {
+  flex: none;
+  width: 148px;
+  height: 148px;
+}
+
+.shop-paylink__scan-words {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.shop-paylink__scan-words strong {
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.shop-paylink__scan-words a {
+  color: #0074d4;
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .shop-paylink--scan .shop-paylink__desk {
+    display: flex;
+  }
+
+  .shop-paylink--scan .shop-paylink__phone {
+    display: none;
+  }
+}
+
 .shop-paylink__addr {
   font-size: 12px;
   color: var(--ink-muted);

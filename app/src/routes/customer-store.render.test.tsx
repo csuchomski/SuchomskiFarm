@@ -169,6 +169,7 @@ vi.mock("../lib/customer", async (importOriginal) => ({
         },
   ),
   updateMyDetails: (...args: unknown[]) => updateMyDetails(...args),
+  reserve: (input: unknown) => reserve(input),
   // Deleting marks the account; the next read of the profile says so.
   deleteMyAccount: () =>
     deleteMyAccount().then(() => {
@@ -334,6 +335,43 @@ const mount = async () => {
   render(<CustomerStore />);
   await screen.findByText("Fresh today");
 };
+
+const reserve = vi.fn(async (_input: unknown) => undefined);
+
+describe("Reserving off the shelf", () => {
+  it("offers milk by the half gallon, up to what's left", async () => {
+    await mount();
+    const select = screen.getByLabelText("Quantity of Milk") as HTMLSelectElement;
+    // 4 gallons left: eight half gallons, and nothing past what's there.
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      "Qty", "0.5 gallon", "1 gallon", "1.5 gallon", "2 gallon", "2.5 gallon", "3 gallon", "3.5 gallon", "4 gallon",
+    ]);
+  });
+
+  it("reserves nothing until a quantity is picked, then exactly that", async () => {
+    reserve.mockClear();
+    await mount();
+    const button = screen.getAllByRole("button", { name: "Reserve" })[0] as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Quantity of Milk"), { target: { value: "1.5" } });
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    await waitFor(() => expect(reserve).toHaveBeenCalledWith({ productId: 1, quantity: 1.5 }));
+    await waitFor(() => expect(screen.getByText("Reserved 1.5 gallon of Milk.")).toBeTruthy());
+  });
+
+  it("says so when less than a half gallon is left, rather than offering none", async () => {
+    products[0].available = 0.3;
+    try {
+      await mount();
+      expect(screen.queryByLabelText("Quantity of Milk")).toBeNull();
+      expect(screen.getByText(/Less than 0\.5 gallon left/)).toBeTruthy();
+    } finally {
+      products[0].available = 4;
+    }
+  });
+});
 
 describe("Shop tabs", () => {
   it("opens on Store, showing what's for sale", async () => {

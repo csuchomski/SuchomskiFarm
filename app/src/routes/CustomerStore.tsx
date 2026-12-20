@@ -39,7 +39,7 @@ import {
   type Schedule,
   type Weekday,
 } from "../lib/schedules";
-import { amountDue, completePickup, validateCollection } from "../lib/orders";
+import { amountDue, completePickup, notifyOrderPlaced, validateCollection } from "../lib/orders";
 import {
   cleanPayLink,
   fetchShopPaymentMethods,
@@ -358,10 +358,13 @@ export default function CustomerStore() {
     setActionError(null);
     setNotice(null);
     try {
-      await reserve({ productId: product.id, quantity });
+      const orderId = await reserve({ productId: product.id, quantity });
+      // The farm hears about it and they get a confirmation. Not awaited:
+      // the order is placed whether or not the email goes.
+      void notifyOrderPlaced(orderId);
       setQty((q) => ({ ...q, [product.id]: "" }));
       await load();
-      setNotice(`Reserved ${quantity} ${product.unit} of ${product.name}.`);
+      setNotice(`Reserved ${quantity} ${product.unit} of ${product.name}. A confirmation is on its way to your email.`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     } finally {

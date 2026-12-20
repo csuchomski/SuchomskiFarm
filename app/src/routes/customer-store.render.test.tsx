@@ -270,9 +270,12 @@ vi.mock("../lib/schedules", async (importOriginal) => ({
 type CompleteInput = Parameters<typeof import("../lib/orders").completePickup>[0];
 const completePickup = vi.fn(async (_input: CompleteInput) => undefined);
 
+const notifyOrderPlaced = vi.fn(async (_orderId: number) => undefined);
+
 vi.mock("../lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
   completePickup: (input: CompleteInput) => completePickup(input),
+  notifyOrderPlaced: (orderId: number) => notifyOrderPlaced(orderId),
 }));
 
 vi.mock("../lib/payment-methods", async (importOriginal) => ({
@@ -336,7 +339,7 @@ const mount = async () => {
   await screen.findByText("Fresh today");
 };
 
-const reserve = vi.fn(async (_input: unknown) => undefined);
+const reserve = vi.fn(async (_input: unknown) => 4801);
 
 describe("Reserving off the shelf", () => {
   it("offers milk by the half gallon, up to what's left", async () => {
@@ -358,7 +361,27 @@ describe("Reserving off the shelf", () => {
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
     await waitFor(() => expect(reserve).toHaveBeenCalledWith({ productId: 1, quantity: 1.5 }));
-    await waitFor(() => expect(screen.getByText("Reserved 1.5 gallon of Milk.")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("Reserved 1.5 gallon of Milk. A confirmation is on its way to your email.")).toBeTruthy(),
+    );
+  });
+
+  it("asks for the order emails once the reservation is placed, and only then", async () => {
+    notifyOrderPlaced.mockClear();
+    reserve.mockClear();
+    await mount();
+    fireEvent.change(screen.getByLabelText("Quantity of Milk"), { target: { value: "1" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Reserve" })[0]);
+    await waitFor(() => expect(notifyOrderPlaced).toHaveBeenCalledWith(4801));
+    expect(notifyOrderPlaced).toHaveBeenCalledTimes(1);
+
+    // A reservation the database refuses sends nothing.
+    notifyOrderPlaced.mockClear();
+    reserve.mockRejectedValueOnce(new Error("Not enough available"));
+    fireEvent.change(screen.getByLabelText("Quantity of Milk"), { target: { value: "1" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Reserve" })[0]);
+    await waitFor(() => expect(screen.getByText("Not enough available")).toBeTruthy());
+    expect(notifyOrderPlaced).not.toHaveBeenCalled();
   });
 
   it("says so when less than a half gallon is left, rather than offering none", async () => {

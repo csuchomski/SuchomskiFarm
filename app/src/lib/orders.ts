@@ -34,6 +34,10 @@ export interface RealOrder {
   amount_paid: number | null;
   payment_method: string | null;
   business_id: number | null;
+  /** The weekly order a pickup counted for, when it did. */
+  schedule_id?: number | null;
+  /** Which week of that weekly order it counted for (092). */
+  fulfilled_week?: string | null;
 }
 
 export interface Customer {
@@ -56,7 +60,7 @@ export interface Customer {
 }
 
 const ORDER_COLUMNS =
-  "id, customer_id, product_id, quantity, status, reserved_date, picked_up_date, cancelled_date, unit_price, total_cost, amount_paid, payment_method, business_id";
+  "id, customer_id, product_id, quantity, status, reserved_date, picked_up_date, cancelled_date, unit_price, total_cost, amount_paid, payment_method, business_id, schedule_id, fulfilled_week";
 
 // ─── reads ─────────────────────────────────────────────────────────────
 
@@ -365,9 +369,70 @@ export async function completePickup(input: {
  * shop calls; this one also accepts a farmer cancelling somebody else's
  * order, which is the whole reason it exists separately.
  */
+/**
+ * Take back a pickup marked by mistake (092). The order goes back to
+ * reserved with its stock held again — or, for a weekly pickup that had no
+ * reservation behind it, is cancelled with its stock back on the shelf. The
+ * books line, the cow's credit and the jars it counted out all come off,
+ * and a weekly pickup's week is due again. Owners only.
+ */
+export async function undoPickup(orderId: number): Promise<"reserved" | "cancelled"> {
+  const { data, error } = await supabase.rpc("undo_pickup", { p_order_id: orderId });
+  if (error) throw new Error(error.message);
+  return data === "cancelled" ? "cancelled" : "reserved";
+}
+
+/**
+ * A weekly pickup handed over with no reservation behind it: the order was
+ * written at the moment of pickup, so it was reserved and picked up at once.
+ * Undoing one cancels it, since there was no order before it.
+ */
+export const isWalkUpWeekly = (o: Pick<RealOrder, "schedule_id" | "reserved_date" | "picked_up_date">): boolean =>
+  o.schedule_id != null && o.reserved_date !== null && o.reserved_date === o.picked_up_date;
+
+/** What undoing this pickup will change, said before it happens. */
+export function undoPickupWords(
+  o: RealOrder,
+  names: { customer: string; product: string; unit: string },
+): { headline: string; changes: string[] } {
+  const amount = `${o.quantity} ${names.unit} of ${names.product}`.replace(/\s+/g, " ");
+  const paid =
+    o.amount_paid !== null && Number(o.amount_paid) > 0
+      ? `The $${Number(o.amount_paid).toFixed(2)}${o.payment_method ? ` ${o.payment_method}` : ""} payment comes out of the books.`
+      : null;
+  const walkUp = isWalkUpWeekly(o);
+  const changes = [
+    walkUp
+      ? `It was a weekly pickup with no reservation, so the order is cancelled and the ${names.product.toLowerCase()} goes back on the shelf.`
+      : `The order goes back to waiting for pickup, with its ${names.product.toLowerCase()} held for ${names.customer} again.`,
+    ...(paid ? [paid] : []),
+    ...(o.schedule_id != null ? [`That week of ${names.customer}'s weekly order is due again.`] : []),
+    `Any of your jars it counted out come off ${names.customer}'s count.`,
+  ];
+  return { headline: `Undo ${names.customer}'s pickup of ${amount}?`, changes };
+}
+
 export async function cancelOrder(orderId: number): Promise<void> {
   const { error } = await supabase.rpc("cancel_order", { p_order_id: orderId });
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Email about an order just placed (093, edge function notify-order): the
+ * farm's owner hears about it, and the customer gets a confirmation — or,
+ * for an order the owner placed for them, the confirmation only.
+ *
+ * Best-effort and never in the way: the order is already placed, so this
+ * doesn't hold up the page and a failure is only logged. The function sends
+ * each email at most once per order, however many times it's asked.
+ */
+export function notifyOrderPlaced(orderId: number): Promise<void> {
+  return supabase.functions
+    .invoke("notify-order", { body: { orderId } })
+    .then(({ error }) => {
+      if (error) console.warn("order email", orderId, error.message);
+    })
+    .catch((err: unknown) => console.warn("order email", orderId, err));
 }
 
 /** Reserve on a customer's behalf. Returns the new order's id. */

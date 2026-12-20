@@ -59,6 +59,23 @@ const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
 /** A display name for a From line: no quotes or angle brackets to break it. */
 const fromName = (s: string) => s.replace(/["<>\r\n]/g, "").trim() || "The farm";
 
+/**
+ * A phone number shown one way however it was typed: (414) 698-8390. Not a
+ * US number? As typed. Mirrors formatPhone in the app's lib/phone.ts.
+ */
+function formatPhone(raw: string): string {
+  const typed = raw.trim();
+  if (typed === "") return "";
+  const ext = typed.match(/\s*(?:x|ext\.?|extension)\s*(\d+)\s*$/i);
+  const main = ext ? typed.slice(0, ext.index) : typed;
+  if (/[^\d\s().+\-]/.test(main)) return typed;
+  let digits = main.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);
+  if (digits.length !== 10) return typed;
+  const pretty = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return ext ? `${pretty} ext. ${ext[1]}` : pretty;
+}
+
 const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
 /** 1, 1.5, 0.25 — no trailing zeros off a numeric column. */
@@ -89,7 +106,8 @@ interface Order {
 function ownerEmail(farm: string, who: string, contact: string[], order: Order) {
   const subject = `New order: ${oneLine(who)} reserved ${order.what}`;
   const amount = order.total === null ? "" : ` (${money(order.total)})`;
-  const link = `${GRAZERBOOK}#/store/orders`;
+  // Opens this order's details on Orders (094).
+  const link = `${GRAZERBOOK}#/store/orders?order=${order.id}`;
   const text = [
     `${who} reserved ${order.what}${amount} in ${farm}'s store. Order #${order.id}.`,
     ...(contact.length ? ["", ...contact] : []),
@@ -275,7 +293,7 @@ Deno.serve(async (req) => {
         log("owner email skipped, no owner has an email address");
         await release("owner_notified_at");
       } else {
-        const phone = typeof customer?.phone === "string" ? customer.phone.trim() : "";
+        const phone = typeof customer?.phone === "string" ? formatPhone(customer.phone) : "";
         ownerSent = await send(
           to,
           "Grazerbook",

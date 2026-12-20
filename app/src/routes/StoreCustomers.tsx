@@ -18,6 +18,7 @@ import { useWorkspace } from "../lib/workspace";
 import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
 import "./store-customer.css";
+import { formatPhone } from "../lib/phone";
 
 /**
  * Who buys, how much, and when they last came.
@@ -121,7 +122,7 @@ export default function StoreCustomers() {
     [customers, byId, showArchived, access],
   );
   const view = useTableView(rows, [
-    { key: "name", value: (c) => customerName(c), text: (c) => `${customerName(c)} ${c.email ?? ""} ${c.phone ?? ""}` },
+    { key: "name", value: (c) => customerName(c), text: (c) => `${customerName(c)} ${c.email ?? ""} ${c.phone ?? ""} ${formatPhone(c.phone)}` },
     { key: "role", value: (c) => c.role },
     { key: "orders", value: (c) => byId.get(c.id)?.orders ?? 0 },
     { key: "spent", value: (c) => byId.get(c.id)?.spent ?? 0 },
@@ -211,7 +212,7 @@ export default function StoreCustomers() {
               </div>
               {waiting.map((c) => {
                 const shown = customerName(c);
-                const contact = [shown === c.email ? null : c.email, c.phone].filter(Boolean).join(" · ");
+                const contact = [shown === c.email ? null : c.email, formatPhone(c.phone)].filter(Boolean).join(" · ");
                 return (
                   <div className="customer-approvals__row" key={c.id}>
                     <div style={{ minWidth: 0 }}>
@@ -352,7 +353,7 @@ export default function StoreCustomers() {
                 const shown = customerName(c);
                 // For a customer with no name the heading is already their
                 // email, so repeating it underneath just prints it twice.
-                const contact = [shown === c.email ? null : c.email, c.phone].filter(Boolean).join(" · ");
+                const contact = [shown === c.email ? null : c.email, formatPhone(c.phone)].filter(Boolean).join(" · ");
                 return (
                   <GridRow key={c.id} cols={COLS} mobileCols={COLS_SM} as="body" highlight={!s}>
                     <span style={{ minWidth: 0 }}>

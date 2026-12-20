@@ -30,6 +30,7 @@ import { approvedNote, decideStoreAccess, fetchStoreAccess, type AccessRow } fro
 import { agoInWords } from "../lib/store-alerts";
 import "./store-orders.css";
 import "./store-customer.css";
+import { formatPhone } from "../lib/phone";
 
 /**
  * One customer: who they are, what they've bought, and the two ways to take
@@ -437,7 +438,7 @@ export default function StoreCustomerDetail() {
           ) : (
             <div className="customer-facts">
               <Fact label="Email" value={customer.email} />
-              <Fact label="Phone" value={customer.phone ?? "—"} />
+              <Fact label="Phone" value={formatPhone(customer.phone) || "—"} />
               <Fact
                 label="Role"
                 value={<Pill variant={customer.role === "farmer" ? "outline-green" : "outline"}>{customer.role}</Pill>}

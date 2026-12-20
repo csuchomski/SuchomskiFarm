@@ -48,6 +48,23 @@ const CORS = {
 const reply = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
+/**
+ * A phone number shown one way however it was typed: (414) 698-8390. Not a
+ * US number? As typed. Mirrors formatPhone in the app's lib/phone.ts.
+ */
+function formatPhone(raw: string): string {
+  const typed = raw.trim();
+  if (typed === "") return "";
+  const ext = typed.match(/\s*(?:x|ext\.?|extension)\s*(\d+)\s*$/i);
+  const main = ext ? typed.slice(0, ext.index) : typed;
+  if (/[^\d\s().+\-]/.test(main)) return typed;
+  let digits = main.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);
+  if (digits.length !== 10) return typed;
+  const pretty = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return ext ? `${pretty} ext. ${ext[1]}` : pretty;
+}
+
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
@@ -155,7 +172,7 @@ Deno.serve(async (req) => {
     const farm = typeof farmRow?.name === "string" && farmRow.name.trim() ? farmRow.name.trim() : "Your farm";
     const name = [profile?.first_name, profile?.last_name].filter((s) => typeof s === "string" && s.trim()).join(" ").trim();
     const email = (typeof profile?.email === "string" && profile.email.trim()) || who.user.email || "";
-    const phone = typeof profile?.phone === "string" ? profile.phone.trim() : "";
+    const phone = typeof profile?.phone === "string" ? formatPhone(profile.phone) : "";
     const message = signupEmail(
       farm,
       name || email || "Someone",

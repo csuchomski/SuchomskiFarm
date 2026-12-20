@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { animalPath, fetchAnimals } from "./herd";
 import { customerName, fetchCustomers } from "./orders";
 import { alerts, groupsForModules, settings, topLevel } from "../components/shell/nav";
+import { formatPhone } from "./phone";
 
 /**
  * The search box in the top bar: animals, customers, products, and
@@ -156,9 +157,10 @@ export async function loadSearchItems(input: {
     items.push({
       kind: "customer",
       label: name,
-      detail: [c.email && c.email !== name ? c.email : null, c.phone].filter(Boolean).join(" · ") || "Customer",
+      detail: [c.email && c.email !== name ? c.email : null, formatPhone(c.phone)].filter(Boolean).join(" · ") || "Customer",
       to: `/store/customers/${c.id}`,
-      also: [c.email, c.phone].filter((v): v is string => Boolean(v)),
+      // The number as typed and as shown, so either finds them.
+      also: [c.email, c.phone, formatPhone(c.phone)].filter((v): v is string => Boolean(v)),
     });
   }
   for (const p of products) {

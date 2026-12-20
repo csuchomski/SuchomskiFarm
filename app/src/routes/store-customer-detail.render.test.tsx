@@ -36,6 +36,9 @@ const customers = [
   // Deleted their own account in the store (080). Kept, history and all.
   { id: "cust-3", first_name: "Cass", last_name: "Lund", email: "cass@example.com", phone: "555-0300",
     role: "buyer", archived_at: null, deleted_at: "2026-12-05T15:00:00Z", created_at: "2026-05-03T00:00:00Z" },
+  // Typed their number with dots.
+  { id: "cust-4", first_name: "Chris", last_name: "Zignego", email: "chris@example.com", phone: "414.698.8390",
+    role: "buyer", archived_at: null, created_at: "2026-05-04T00:00:00Z" },
 ];
 
 const orders = [
@@ -145,6 +148,12 @@ describe("Customer detail", () => {
     expect(screen.getAllByText("Meghan Suchomski").length).toBeGreaterThan(0);
     expect(screen.getByText("meghan@example.com")).toBeTruthy();
     expect(screen.getByText("555-0100")).toBeTruthy();
+  });
+
+  it("shows a phone number one way, however it was typed", async () => {
+    await mount("cust-4");
+    expect(screen.getByText("(414) 698-8390")).toBeTruthy();
+    expect(screen.queryByText("414.698.8390")).toBeNull();
   });
 
   it("totals lifetime purchases, and what's still owed", async () => {

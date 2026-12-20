@@ -114,3 +114,39 @@
     white-space: nowrap;
   }
 }
+
+/* Taking a pickup back. The confirm says what will change before it does:
+   the books, the stock, the jars and a weekly order's week all move. */
+.undo-row {
+  border-left: 3px solid var(--ink);
+}
+
+.undo-row__changes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.undo-row__changes li {
+  margin-bottom: 2px;
+}
+
+.just-collected {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  background: var(--paper-tint);
+  font-size: 14px;
+}
+
+.just-collected p {
+  margin: 0;
+}
+
+.just-collected .undo-row {
+  border-left: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+}

@@ -15,6 +15,8 @@ import {
   isOpen,
   reserveFor,
   totalsOf,
+  undoPickup,
+  undoPickupWords,
   validatePickup,
   validateReserve,
   type Customer,
@@ -80,6 +82,12 @@ export default function StoreOrders() {
   // this week, usually is: counted as a one-off, it ignored their own-jars
   // setting and left the week open, holding stock back.
   const [asWeekly, setAsWeekly] = useState(false);
+
+  // Taking a pickup back: which finished order is asking "are you sure",
+  // and the one just marked picked up, offered for undo straight away —
+  // that is when a wrong row is usually noticed.
+  const [undoing, setUndoing] = useState<number | null>(null);
+  const [lastCollected, setLastCollected] = useState<number | null>(null);
 
   // Reserving on someone's behalf.
   const [reserving, setReserving] = useState(false);
@@ -204,12 +212,62 @@ export default function StoreOrders() {
       }
       await refresh();
       setPickingUp(null);
+      setLastCollected(pickupOrder.id);
       setNote(said);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleUndo = async (o: RealOrder) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const now = await undoPickup(o.id);
+      await refresh();
+      setUndoing(null);
+      setLastCollected(null);
+      const name = customerShort(customerById.get(o.customer_id));
+      setNote(
+        now === "cancelled"
+          ? `Pickup undone. It was ${name}'s weekly pickup with no reservation, so order ${o.id} is cancelled and the stock is back on the shelf.`
+          : `Pickup undone. Order ${o.id} is waiting for ${name} again, with the stock held for it.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** "Are you sure", with what will change, under a finished order. */
+  const undoConfirm = (o: RealOrder) => {
+    const p = productById.get(o.product_id);
+    const words = undoPickupWords(o, {
+      customer: customerShort(customerById.get(o.customer_id)),
+      product: p?.name ?? "the order",
+      unit: p?.unit ?? "",
+    });
+    return (
+      <div className="pickup-row undo-row" role="group" aria-label={`Undo pickup of order ${o.id}`}>
+        <div style={{ flexBasis: "100%" }}>
+          <strong style={{ fontSize: 15 }}>{words.headline}</strong>
+          <ul className="undo-row__changes">
+            {words.changes.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+        <Button variant="filled" size="sm" disabled={busy} onClick={() => void handleUndo(o)}>
+          {busy ? "Undoing…" : "Undo pickup"}
+        </Button>
+        <Button size="sm" disabled={busy} onClick={() => setUndoing(null)}>
+          Keep it
+        </Button>
+      </div>
+    );
   };
 
   const handleCancel = async (o: RealOrder) => {
@@ -480,6 +538,28 @@ export default function StoreOrders() {
           {/* ── history ── */}
           <NoMatches view={openView} />
 
+          {/* The pickup just recorded, with a way back while it's fresh. */}
+          {(() => {
+            const just = done.find((o) => o.id === lastCollected && o.status === "completed");
+            if (!just) return null;
+            const p = productById.get(just.product_id);
+            return (
+              <div className="just-collected">
+                {undoing === just.id ? (
+                  undoConfirm(just)
+                ) : (
+                  <p>
+                    {customerShort(customerById.get(just.customer_id))}'s {just.quantity} {p?.unit ?? ""} of {p?.name ?? "the order"}{" "}
+                    (#{just.id}) is marked picked up. Wrong order?{" "}
+                    <button type="button" className="link-button mono" onClick={() => setUndoing(just.id)}>
+                      undo pickup
+                    </button>
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+
           {done.length > 0 && (
             <>
               <div className="section__head" style={{ margin: "32px 0 12px" }}>
@@ -508,13 +588,27 @@ export default function StoreOrders() {
                     const p = productById.get(o.product_id);
                     const when = (o.picked_up_date ?? o.cancelled_date ?? o.reserved_date)?.slice(0, 10) ?? "—";
                     return (
-                      <GridRow key={o.id} cols={DONE_COLS} mobileCols={DONE_COLS_SM} as="body" highlight={o.status === "cancelled"}>
+                      <div key={o.id}>
+                      <GridRow cols={DONE_COLS} mobileCols={DONE_COLS_SM} as="body" highlight={o.status === "cancelled"}>
                         <span className="mono" style={{ fontSize: 13 }}>
                           {when}
                         </span>
                         <span style={{ minWidth: 0 }}>
                           <span style={{ fontSize: 15 }}>{customerShort(c)}</span>
                           <span style={{ fontSize: 13, color: "var(--ink-muted)" }}> · {p?.name ?? o.product_id}</span>
+                          {o.status === "completed" && undoing !== o.id && (
+                            <>
+                              <br />
+                              <button
+                                type="button"
+                                className="link-button mono"
+                                aria-label={`undo pickup of order ${o.id}`}
+                                onClick={() => setUndoing(o.id)}
+                              >
+                                undo pickup
+                              </button>
+                            </>
+                          )}
                         </span>
                         <span className="hide-sm">
                           <Pill variant={o.status === "completed" ? "outline-green" : "outline"}>{o.status}</Pill>
@@ -525,6 +619,8 @@ export default function StoreOrders() {
                           {o.amount_paid === null ? "—" : `${money(Number(o.amount_paid))}${o.payment_method ? ` ${o.payment_method}` : ""}`}
                         </span>
                       </GridRow>
+                      {undoing === o.id && lastCollected !== o.id && undoConfirm(o)}
+                      </div>
                     );
                   })}
                   <NoMatches view={doneView} />

@@ -211,6 +211,26 @@ describe("Reserving for someone", () => {
   });
 });
 
+describe("Reserving for someone, double-tapped", () => {
+  it("places one order, not two", async () => {
+    reserveFor.mockClear();
+    let finish!: (id: number) => void;
+    reserveFor.mockImplementationOnce(() => new Promise<number>((resolve) => (finish = resolve)));
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reserve for someone" }));
+    fireEvent.change(screen.getByLabelText("Customer"), { target: { value: "joe" } });
+    fireEvent.change(screen.getByLabelText("Product"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+    const button = screen.getByRole("button", { name: "Reserve" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(reserveFor).toHaveBeenCalledTimes(1);
+    await act(async () => finish(4811));
+    expect(await screen.findByText(/Order 4811 reserved/)).toBeTruthy();
+    expect(reserveFor).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("undoPickupWords and isWalkUpWeekly", () => {
   it("tells a walk-up weekly pickup from a reservation collected as the weekly one", () => {
     expect(isWalkUpWeekly(walkUp)).toBe(true);

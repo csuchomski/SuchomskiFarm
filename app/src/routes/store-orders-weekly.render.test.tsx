@@ -33,6 +33,7 @@ let orderQty = 6;
 const completePickup = vi.fn(async (_i: unknown) => undefined);
 vi.mock("../lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
+  notifyOrderPlaced: vi.fn(async () => undefined),
   fetchOrders: vi.fn(async () => [
     {
       id: 4786, customer_id: "chris", product_id: 1, quantity: orderQty, status: "reserved",

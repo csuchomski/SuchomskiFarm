@@ -14,6 +14,7 @@ import {
   fetchOrders,
   isOpen,
   reserveFor,
+  notifyOrderPlaced,
   totalsOf,
   undoPickup,
   undoPickupWords,
@@ -295,10 +296,12 @@ export default function StoreOrders() {
         quantity: Number(resQuantity),
         customerId: resCustomer,
       });
+      // The customer gets a confirmation; not awaited — the order stands.
+      void notifyOrderPlaced(id);
       await refresh();
       setReserving(false);
       setResQuantity("");
-      setNote(`Order ${id} reserved.`);
+      setNote(`Order ${id} reserved. ${customerShort(customerById.get(resCustomer))} is being emailed a confirmation.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

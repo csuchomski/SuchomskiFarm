@@ -49,6 +49,8 @@ const walkUp = order({
 const waiting = order({ id: 4800, customer_id: "ava", reserved_date: "2026-12-19T15:00:00Z" });
 
 let orders: RealOrder[] = [];
+const notifyOrderPlaced = vi.fn(async (_id: number) => undefined);
+const reserveFor = vi.fn(async (_i: unknown) => 4810);
 const undoPickup = vi.fn(async (_id: number): Promise<"reserved" | "cancelled"> => "reserved");
 const completePickup = vi.fn(async (i: { orderId: number }) => {
   orders = orders.map((o) =>
@@ -59,6 +61,8 @@ const completePickup = vi.fn(async (i: { orderId: number }) => {
 });
 vi.mock("../lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
+  notifyOrderPlaced: (id: number) => notifyOrderPlaced(id),
+  reserveFor: (i: unknown) => reserveFor(i),
   fetchOrders: vi.fn(async () => orders),
   fetchCustomers: vi.fn(async () =>
     [
@@ -187,6 +191,23 @@ describe("Right after marking an order picked up", () => {
       fireEvent.click(screen.getByRole("button", { name: "Undo pickup" }));
     });
     expect(undoPickup).toHaveBeenCalledWith(4800);
+  });
+});
+
+describe("Reserving for someone", () => {
+  it("sends the customer a confirmation of the order placed for them", async () => {
+    notifyOrderPlaced.mockClear();
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Reserve for someone" }));
+    fireEvent.change(screen.getByLabelText("Customer"), { target: { value: "joe" } });
+    fireEvent.change(screen.getByLabelText("Product"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Quantity"), { target: { value: "1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reserve" }));
+    });
+    expect(reserveFor).toHaveBeenCalledWith({ productId: 1, quantity: 1, customerId: "joe" });
+    expect(notifyOrderPlaced).toHaveBeenCalledWith(4810);
+    expect(await screen.findByText("Order 4810 reserved. Joe is being emailed a confirmation.")).toBeTruthy();
   });
 });
 

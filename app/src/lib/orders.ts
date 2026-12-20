@@ -417,6 +417,24 @@ export async function cancelOrder(orderId: number): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Email about an order just placed (093, edge function notify-order): the
+ * farm's owner hears about it, and the customer gets a confirmation — or,
+ * for an order the owner placed for them, the confirmation only.
+ *
+ * Best-effort and never in the way: the order is already placed, so this
+ * doesn't hold up the page and a failure is only logged. The function sends
+ * each email at most once per order, however many times it's asked.
+ */
+export function notifyOrderPlaced(orderId: number): Promise<void> {
+  return supabase.functions
+    .invoke("notify-order", { body: { orderId } })
+    .then(({ error }) => {
+      if (error) console.warn("order email", orderId, error.message);
+    })
+    .catch((err: unknown) => console.warn("order email", orderId, err));
+}
+
 /** Reserve on a customer's behalf. Returns the new order's id. */
 export async function reserveFor(input: {
   productId: number;

@@ -55,6 +55,7 @@ import { GRAZERBOOK_URL, storeBuildFarm } from "../lib/store-sites";
 import "./customer-store.css";
 import { todayLocal } from "../lib/local-time";
 import { qrPath, venmoNote, venmoPayLinks, venmoUser } from "../lib/venmo";
+import { formatPhone } from "../lib/phone";
 
 type Fetch =
   | { state: "loading" }
@@ -1049,7 +1050,7 @@ export default function CustomerStore() {
           {profile?.phone && (
             <div className="shop-account__row">
               <span className="eyebrow">Phone</span>
-              <span>{profile.phone}</span>
+              <span>{formatPhone(profile.phone)}</span>
             </div>
           )}
           {jarsHere !== undefined && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
 import { Pill, Button, StatTile, GridRow, Callout, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
 import { fetchStoreData, type ProductWithInventory } from "../lib/store-data";
@@ -26,6 +26,8 @@ import {
 import { fetchPaymentMethods, methodCodes, type PaymentMethodOption } from "../lib/payment-methods";
 import { collectAsWeekly, fetchSchedules, weeklyMatchFor, type Schedule } from "../lib/schedules";
 import { useWorkspace } from "../lib/workspace";
+import { fetchPeople, type Person } from "../lib/farm-people";
+import { OrderDetail } from "./OrderDetail";
 import { ShopLink } from "../components/shell/ShopLink";
 import "./store-orders.css";
 import { todayLocal } from "../lib/local-time";
@@ -55,6 +57,8 @@ type Load =
       /** Weekly orders, to tell when a reservation is really this week's
        * pickup of one. */
       schedules: Schedule[];
+      /** The farm's members, to name who did what to an order. */
+      people: Person[];
     };
 
 const OPEN_COLS = "1fr 130px 96px 110px 150px";
@@ -64,7 +68,7 @@ const DONE_COLS = "100px 1fr 120px 96px 110px 110px";
 const DONE_COLS_SM = "84px 1fr 84px";
 
 export default function StoreOrders() {
-  const { business, farmId } = useWorkspace();
+  const { business, farmId, userId } = useWorkspace();
   const businessId = business?.id ?? null;
 
   const [load, setLoad] = useState<Load>({ state: "loading" });
@@ -98,18 +102,20 @@ export default function StoreOrders() {
 
   const refresh = useCallback(async () => {
     if (businessId === null) {
-      setLoad({ state: "ok", orders: [], customers: [], products: [], methods: [], schedules: [] });
+      setLoad({ state: "ok", orders: [], customers: [], products: [], methods: [], schedules: [], people: [] });
       return;
     }
-    const [orders, customers, store, methods, schedules] = await Promise.all([
+    const [orders, customers, store, methods, schedules, people] = await Promise.all([
       fetchOrders(businessId),
       fetchCustomers(businessId),
       fetchStoreData({ businessId, farmId }),
       fetchPaymentMethods(businessId),
       // Only to recognise a weekly pickup; the page works without it.
       fetchSchedules(businessId).catch(() => [] as Schedule[]),
+      // Only to name who did what; an order reads without it.
+      fetchPeople(businessId).catch(() => [] as Person[]),
     ]);
-    setLoad({ state: "ok", orders, customers, products: store.products, methods, schedules });
+    setLoad({ state: "ok", orders, customers, products: store.products, methods, schedules, people });
   }, [businessId, farmId]);
 
   useEffect(() => {
@@ -128,6 +134,28 @@ export default function StoreOrders() {
   const products = load.state === "ok" ? load.products : EMPTY_PRODUCTS;
   const methods = load.state === "ok" ? load.methods : EMPTY_METHODS;
   const schedules = load.state === "ok" ? load.schedules : EMPTY_SCHEDULES;
+  const people = load.state === "ok" ? load.people : EMPTY_PEOPLE;
+
+  // One order, opened: its id is in the address (?order=), so a link — the
+  // order email's, a bookmark — opens it too.
+  const [params, setParams] = useSearchParams();
+  const detailId = Number(params.get("order")) || null;
+  const detailOrder = detailId === null ? null : (orders.find((o) => o.id === detailId) ?? null);
+  const openDetail = (id: number) =>
+    setParams((p) => {
+      const next = new URLSearchParams(p);
+      next.set("order", String(id));
+      return next;
+    });
+  const closeDetail = useCallback(
+    () =>
+      setParams((p) => {
+        const next = new URLSearchParams(p);
+        next.delete("order");
+        return next;
+      }),
+    [setParams],
+  );
 
   const customerById = useMemo(() => new Map(customers.map((c) => [c.id, c])), [customers]);
   const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
@@ -432,9 +460,15 @@ export default function StoreOrders() {
                   <div key={o.id}>
                     <GridRow cols={OPEN_COLS} mobileCols={OPEN_COLS_SM} as="body">
                       <span style={{ minWidth: 0 }}>
-                        <span className="serif" style={{ fontSize: 17 }}>
+                        <button
+                          type="button"
+                          className="order-open serif"
+                          style={{ fontSize: 17 }}
+                          aria-label={`Open order ${o.id}, ${customerName(c)}`}
+                          onClick={() => openDetail(o.id)}
+                        >
                           {customerName(c)}
-                        </span>
+                        </button>
                         <br />
                         <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>
                           {p?.name ?? `Product ${o.product_id}`} · order {o.id}
@@ -548,7 +582,7 @@ export default function StoreOrders() {
             const p = productById.get(just.product_id);
             return (
               <div className="just-collected">
-                {undoing === just.id ? (
+                {undoing === just.id && detailId !== just.id ? (
                   undoConfirm(just)
                 ) : (
                   <p>
@@ -597,7 +631,15 @@ export default function StoreOrders() {
                           {when}
                         </span>
                         <span style={{ minWidth: 0 }}>
-                          <span style={{ fontSize: 15 }}>{customerShort(c)}</span>
+                          <button
+                            type="button"
+                            className="order-open"
+                            style={{ fontSize: 15 }}
+                            aria-label={`Open order ${o.id}, ${customerName(c)}`}
+                            onClick={() => openDetail(o.id)}
+                          >
+                            {customerShort(c)}
+                          </button>
                           <span style={{ fontSize: 13, color: "var(--ink-muted)" }}> · {p?.name ?? o.product_id}</span>
                           {o.status === "completed" && undoing !== o.id && (
                             <>
@@ -622,7 +664,7 @@ export default function StoreOrders() {
                           {o.amount_paid === null ? "—" : `${money(Number(o.amount_paid))}${o.payment_method ? ` ${o.payment_method}` : ""}`}
                         </span>
                       </GridRow>
-                      {undoing === o.id && lastCollected !== o.id && undoConfirm(o)}
+                      {undoing === o.id && lastCollected !== o.id && detailId !== o.id && undoConfirm(o)}
                       </div>
                     );
                   })}
@@ -630,6 +672,34 @@ export default function StoreOrders() {
                 </>
               )}
             </>
+          )}
+
+          {detailOrder && (
+            <OrderDetail
+              order={detailOrder}
+              customer={customerById.get(detailOrder.customer_id)}
+              product={productById.get(detailOrder.product_id)}
+              schedule={schedules.find((x) => x.id === detailOrder.schedule_id)}
+              me={userId}
+              people={people}
+              busy={busy}
+              undo={undoing === detailOrder.id ? undoConfirm(detailOrder) : null}
+              onClose={closeDetail}
+              onPickUp={() => {
+                closeDetail();
+                startPickup(detailOrder);
+              }}
+              onCancel={() => void handleCancel(detailOrder)}
+              onStartUndo={() => setUndoing(detailOrder.id)}
+            />
+          )}
+          {load.state === "ok" && detailId !== null && !detailOrder && (
+            <p className="gnd-error" role="status">
+              Order #{detailId} isn't on this farm's list.{" "}
+              <button type="button" className="link-button mono" onClick={closeDetail}>
+                dismiss
+              </button>
+            </p>
           )}
 
           <p style={{ fontSize: 13, color: "var(--ink-muted)", paddingTop: 24 }}>
@@ -647,6 +717,7 @@ const EMPTY_CUSTOMERS: Customer[] = [];
 const EMPTY_PRODUCTS: ProductWithInventory[] = [];
 const EMPTY_METHODS: PaymentMethodOption[] = [];
 const EMPTY_SCHEDULES: Schedule[] = [];
+const EMPTY_PEOPLE: Person[] = [];
 
 /** "Sun, Dec 13" for a week of a weekly order. */
 const weekLabel = (iso: string) =>

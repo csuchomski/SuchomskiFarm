@@ -32,6 +32,14 @@ describe("matching", () => {
     expect(scoreItem(cass, "lund")).toBeGreaterThan(0);
   });
 
+  it("finds a customer by their number as typed or as it's shown", async () => {
+    const { formatPhone } = await import("./phone");
+    const typed = "4146988390";
+    const zig = item({ kind: "customer", label: "Chris Zignego", also: [typed, formatPhone(typed)] });
+    expect(scoreItem(zig, "(414) 698")).toBeGreaterThan(0);
+    expect(scoreItem(zig, "4146988")).toBeGreaterThan(0);
+  });
+
   it("puts the whole name first, then the start of a name, then a word inside one", () => {
     const items = [
       item({ label: "Big Patty", to: "/a" }),

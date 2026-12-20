@@ -38,6 +38,16 @@ export interface RealOrder {
   schedule_id?: number | null;
   /** Which week of that weekly order it counted for (092). */
   fulfilled_week?: string | null;
+  /** The first and last produced dates a pickup drew from. */
+  added_from?: string | null;
+  added_to?: string | null;
+  /** Who placed it, marked it picked up, cancelled it (094). */
+  placed_by?: string | null;
+  picked_up_by?: string | null;
+  cancelled_by?: string | null;
+  /** When the order emails went (093). */
+  owner_notified_at?: string | null;
+  customer_notified_at?: string | null;
 }
 
 export interface Customer {
@@ -60,7 +70,7 @@ export interface Customer {
 }
 
 const ORDER_COLUMNS =
-  "id, customer_id, product_id, quantity, status, reserved_date, picked_up_date, cancelled_date, unit_price, total_cost, amount_paid, payment_method, business_id, schedule_id, fulfilled_week";
+  "id, customer_id, product_id, quantity, status, reserved_date, picked_up_date, cancelled_date, unit_price, total_cost, amount_paid, payment_method, business_id, schedule_id, fulfilled_week, added_from, added_to, placed_by, picked_up_by, cancelled_by, owner_notified_at, customer_notified_at";
 
 // ─── reads ─────────────────────────────────────────────────────────────
 

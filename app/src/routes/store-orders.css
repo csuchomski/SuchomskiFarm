@@ -150,3 +150,130 @@
   margin: 0;
   background: none;
 }
+
+/* A customer's name opens their order. Reads as the name it was, with an
+   underline on hover so it shows it's a way in. */
+.order-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.order-open:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.order-open:focus-visible {
+  outline: 2px solid var(--herd-green);
+  outline-offset: 2px;
+}
+
+/* One order, over the page: a panel at the right on a wide screen, the
+   whole screen on a phone. */
+.order-sheet__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+
+.order-sheet {
+  width: min(480px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(28px + env(safe-area-inset-bottom, 0px));
+  background: var(--paper);
+  box-shadow: -12px 0 32px -18px rgba(0, 0, 0, 0.45);
+}
+
+.order-sheet__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.order-sheet__title {
+  margin: 6px 0 2px;
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.order-sheet__what {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+
+.order-sheet__section {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.order-sheet__lines {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.order-timeline {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.order-timeline li {
+  display: grid;
+  /* Wide enough for "Wed, Dec 16, 10:35 AM", so the steps line up. */
+  grid-template-columns: 12em minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 15px;
+}
+
+.order-timeline__when {
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  padding-top: 2px;
+}
+
+.order-timeline__detail {
+  display: block;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.order-sheet__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 18px;
+}
+
+.order-sheet__actions .undo-row {
+  padding: 0;
+  border-left: 0;
+}
+
+@media (max-width: 480px) {
+  .order-sheet {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .order-timeline li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

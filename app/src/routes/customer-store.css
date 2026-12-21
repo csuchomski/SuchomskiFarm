@@ -79,6 +79,14 @@
   color: var(--ink-muted);
 }
 
+/* Said where they're looking: under the button they just pressed. */
+.shop-reserved {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--herd-green);
+}
+
 .shop-product__actions {
   display: flex;
   gap: 8px;

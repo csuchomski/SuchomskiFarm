@@ -120,6 +120,11 @@ export default function CustomerStore() {
 
   const [result, setResult] = useState<Fetch>({ state: "loading" });
   const [qty, setQty] = useState<Record<number, string>>({});
+  // What was just reserved, said under that product's Reserve button. The
+  // notice at the top of the page is off the screen on a phone, scrolled
+  // down to the product: with nothing to see, a second tap reserved again
+  // (Joe's order, twice, 1.8 seconds apart). Cleared when they pick again.
+  const [reservedHere, setReservedHere] = useState<{ productId: number; text: string } | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [notice, setNoticeOnly] = useState<string | null>(null);
   // A thank-you once a pickup is confirmed — what they took and paid, said
@@ -358,6 +363,7 @@ export default function CustomerStore() {
     setBusyId(product.id);
     setActionError(null);
     setNotice(null);
+    setReservedHere(null);
     try {
       const orderId = await reserve({ productId: product.id, quantity });
       // The farm hears about it and they get a confirmation. Not awaited:
@@ -366,6 +372,10 @@ export default function CustomerStore() {
       setQty((q) => ({ ...q, [product.id]: "" }));
       await load();
       setNotice(`Reserved ${quantity} ${product.unit} of ${product.name}. A confirmation is on its way to your email.`);
+      setReservedHere({
+        productId: product.id,
+        text: `Reserved ${quantity} ${product.unit}. It's on your Pickup tab, and a confirmation is on its way to your email.`,
+      });
     } catch (err) {
       setActionError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -673,7 +683,10 @@ export default function CustomerStore() {
                   <select
                     className="shop-qty-field"
                     value={qty[p.id] ?? ""}
-                    onChange={(e) => setQty((q) => ({ ...q, [p.id]: e.target.value }))}
+                    onChange={(e) => {
+                      setQty((q) => ({ ...q, [p.id]: e.target.value }));
+                      if (reservedHere?.productId === p.id) setReservedHere(null);
+                    }}
                     aria-label={`Quantity of ${p.name}`}
                   >
                     <option value="">Qty</option>
@@ -691,6 +704,12 @@ export default function CustomerStore() {
                     {busyId === p.id ? "Reserving…" : "Reserve"}
                   </button>
                 </div>
+              )}
+              {reservedHere?.productId === p.id && (
+                <p className="shop-reserved" role="status">
+                  <span aria-hidden="true">✓ </span>
+                  {reservedHere.text}
+                </p>
               )}
 
               {/* Every week, rather than once. Offered even when the shelf is

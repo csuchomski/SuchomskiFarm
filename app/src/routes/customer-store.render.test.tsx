@@ -384,6 +384,40 @@ describe("Reserving off the shelf", () => {
     expect(notifyOrderPlaced).not.toHaveBeenCalled();
   });
 
+  it("says it's reserved under the button, and won't reserve again until a new quantity is picked", async () => {
+    reserve.mockClear();
+    await mount();
+    fireEvent.change(screen.getByLabelText("Quantity of Milk"), { target: { value: "1" } });
+    const button = screen.getAllByRole("button", { name: "Reserve" })[0] as HTMLButtonElement;
+    fireEvent.click(button);
+    // Joe's second order was a tap 1.8 seconds after the first had gone
+    // through, when an empty box still meant 1 and the only sign it had
+    // worked was at the top of the page.
+    expect(await screen.findByText(/Reserved 1 gallon\. It's on your Pickup tab/)).toBeTruthy();
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(reserve).toHaveBeenCalledTimes(1);
+
+    // Picking again clears it, and a new reservation is its own.
+    fireEvent.change(screen.getByLabelText("Quantity of Milk"), { target: { value: "0.5" } });
+    expect(screen.queryByText(/It's on your Pickup tab/)).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(reserve).toHaveBeenCalledTimes(2));
+  });
+
+  it("places one order for a double tap", async () => {
+    reserve.mockClear();
+    await mount();
+    fireEvent.change(screen.getByLabelText("Quantity of Milk"), { target: { value: "1" } });
+    const button = screen.getAllByRole("button", { name: "Reserve" })[0];
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(reserve).toHaveBeenCalledTimes(1));
+    await screen.findByText(/It's on your Pickup tab/);
+    expect(reserve).toHaveBeenCalledTimes(1);
+  });
+
   it("says so when less than a half gallon is left, rather than offering none", async () => {
     products[0].available = 0.3;
     try {
@@ -795,6 +829,23 @@ describe("Starting a weekly pickup", () => {
 
     await waitFor(() => expect(createSchedule).toHaveBeenCalledTimes(1));
     expect(createSchedule.mock.calls[0][0]).toMatchObject({ productId: 1, quantity: 2.5, day: "Monday" });
+  });
+
+  it("starts one weekly pickup for a double tap, not two", async () => {
+    createSchedule.mockClear();
+    let finish!: () => void;
+    createSchedule.mockImplementationOnce(() => new Promise<never>((resolve) => (finish = () => resolve({} as never))));
+    await openPanel();
+    fireEvent.change(screen.getByLabelText("Pickup day"), { target: { value: "Monday" } });
+    fireEvent.change(screen.getByLabelText("Weekly quantity of Milk"), { target: { value: "2.5" } });
+    const start = screen.getByRole("button", { name: "Start weekly pickup" });
+    // Both taps land before the page redraws.
+    fireEvent.click(start);
+    fireEvent.click(start);
+    await waitFor(() => expect(createSchedule).toHaveBeenCalledTimes(1));
+    finish();
+    await waitFor(() => expect(screen.getByText(/Every Monday: 2.5 gallon of milk/)).toBeTruthy());
+    expect(createSchedule).toHaveBeenCalledTimes(1);
   });
 });
 

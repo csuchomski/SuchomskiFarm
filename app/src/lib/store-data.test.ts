@@ -7,6 +7,7 @@ const draft = (over: Partial<ProductDraft> = {}): ProductDraft => ({
   price: over.price ?? "10",
   forecastOverride: over.forecastOverride ?? "",
   typeCode: over.typeCode ?? "milk",
+  icon: over.icon ?? "",
 });
 
 describe("validateProduct", () => {

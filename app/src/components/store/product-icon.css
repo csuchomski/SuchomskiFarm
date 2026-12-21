@@ -1,0 +1,36 @@
+.product-icon {
+  flex: none;
+  display: block;
+}
+
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px;
+}
+
+.icon-picker__choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.icon-picker__choice:hover {
+  border-color: var(--ink-muted);
+  color: var(--ink);
+}
+
+.icon-picker__choice--on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.icon-picker__choice--on:hover {
+  color: var(--paper);
+}

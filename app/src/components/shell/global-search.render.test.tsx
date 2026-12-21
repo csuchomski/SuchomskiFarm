@@ -21,7 +21,7 @@ vi.mock("../../lib/workspace", () => ({
 const loadSearchItems = vi.fn(async (_input: unknown) => [
   { kind: "animal" as const, label: "Patience", detail: "Tag 12 · cow", to: "/animals/12", also: ["12"] },
   { kind: "customer" as const, label: "Cass Lund", detail: "cass@example.com", to: "/store/customers/c1", also: ["cass@example.com"] },
-  { kind: "product" as const, label: "Milk", detail: "Product · by the gallon", to: "/store/products?product=1", also: [] },
+  { kind: "product" as const, label: "Milk", detail: "Product · by the gallon", to: "/store/products/1", also: [] },
   { kind: "page" as const, label: "Lactations", detail: "Milking", to: "/lactations", also: ["Milking"] },
 ]);
 vi.mock("../../lib/global-search", async (importOriginal) => ({
@@ -94,7 +94,7 @@ describe("The search box", () => {
     await screen.findByRole("option", { name: /Lactations/ });
     fireEvent.keyDown(box, { key: "ArrowUp" });
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(screen.getByTestId("where").textContent).toBe("/store/products?product=1");
+    expect(screen.getByTestId("where").textContent).toBe("/store/products/1");
   });
 
   it("opens a result when it's clicked", async () => {
@@ -104,7 +104,7 @@ describe("The search box", () => {
     await screen.findAllByRole("option");
     const milk = screen.getAllByRole("option").find((o) => o.querySelector(".topbar__result-label")?.textContent === "Milk")!;
     fireEvent.click(milk);
-    expect(screen.getByTestId("where").textContent).toBe("/store/products?product=1");
+    expect(screen.getByTestId("where").textContent).toBe("/store/products/1");
   });
 
   it("says so when nothing matches", async () => {

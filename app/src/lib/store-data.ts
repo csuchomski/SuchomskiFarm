@@ -22,6 +22,11 @@ export interface RealProduct {
   /** How many of the farm's jars one unit goes out in; null when it isn't
    * sold in jars. Set in the database, not from the product form. */
   jars_per_unit?: number | null;
+  /** Its picture — a key from lib/product-icons. Null: worked out from
+   * its type and name. */
+  icon?: string | null;
+  /** milk, eggs, meat… — see PRODUCT_TYPES. */
+  type_code?: string | null;
 }
 
 export interface RealBatch {
@@ -42,6 +47,8 @@ export interface RealDiscard {
   batch_produced_date: string | null;
   /** The day's automatic personal-use remainder, rather than one entered. */
   auto_remainder?: boolean;
+  /** When it was taken out. */
+  created_at?: string | null;
 }
 
 export interface RealProductionRecord {
@@ -90,7 +97,7 @@ export async function fetchStoreData(scope: StoreScope): Promise<StoreData> {
   const [productsRes, batchesRes, discardsRes, productionRes] = await Promise.all([
     supabase
       .from("products")
-      .select("id, name, unit, price, forecast_override, jars_per_unit")
+      .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code")
       .eq("business_id", businessId)
       .order("name"),
     supabase
@@ -102,7 +109,7 @@ export async function fetchStoreData(scope: StoreScope): Promise<StoreData> {
     // matching product ids instead.
     supabase
       .from("discards")
-      .select("id, product_id, product_name, quantity, reason, batch_produced_date, auto_remainder")
+      .select("id, product_id, product_name, quantity, reason, batch_produced_date, auto_remainder, created_at")
       .eq("business_id", businessId),
     farmId
       ? supabase
@@ -110,6 +117,9 @@ export async function fetchStoreData(scope: StoreScope): Promise<StoreData> {
           .from("production_records")
           .select("id, animal_id, product_id, product_name, quantity, unit, produced_date, batch_id")
           .eq("farm_id", farmId)
+          // A milking taken back is kept, marked deleted (086): it isn't
+          // where any stock came from.
+          .is("deleted_at", null)
       : Promise.resolve({ data: [] as never[], error: null }),
   ]);
 
@@ -200,6 +210,8 @@ export interface ProductDraft {
    * see lib/forecast.ts, which divides this by seven. */
   forecastOverride: string;
   typeCode: string;
+  /** A key from lib/product-icons; blank for "work it out". */
+  icon: string;
 }
 
 /** type_code drives milk detection (lib/milkings findMilkProduct) and the
@@ -234,13 +246,14 @@ const productFields = (draft: ProductDraft) => ({
   price: draft.price.trim() === "" ? null : Number(draft.price),
   forecast_override: draft.forecastOverride.trim() === "" ? null : Number(draft.forecastOverride),
   type_code: draft.typeCode.trim() || null,
+  icon: draft.icon.trim() || null,
 });
 
 export async function createProduct(businessId: number, draft: ProductDraft): Promise<RealProduct> {
   const { data, error } = await supabase
     .from("products")
     .insert({ ...productFields(draft), business_id: businessId })
-    .select("id, name, unit, price, forecast_override")
+    .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code")
     .single();
   if (error) throw new Error(error.message);
   return data as RealProduct;
@@ -251,10 +264,24 @@ export async function updateProduct(id: number, draft: ProductDraft): Promise<Re
     .from("products")
     .update(productFields(draft))
     .eq("id", id)
-    .select("id, name, unit, price, forecast_override")
+    .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code")
     .single();
   if (error) throw new Error(error.message);
   return data as RealProduct;
+}
+
+/**
+ * Put a batch right: the day it came in, how much (096). Not below what's
+ * reserved from it, and not a batch made from milkings — those are changed
+ * on the Milking page, where each cow's share is.
+ */
+export async function editInventoryBatch(input: { batchId: number; producedDate: string; quantity: number }): Promise<void> {
+  const { error } = await supabase.rpc("edit_inventory_batch", {
+    p_batch_id: input.batchId,
+    p_produced_date: input.producedDate,
+    p_quantity: input.quantity,
+  });
+  if (error) throw new Error(error.message);
 }
 
 // ─── discarding ────────────────────────────────────────────────────────
@@ -300,4 +327,46 @@ export async function discardInventory(input: {
     p_batch_id: input.batchId ?? null,
   });
   if (error) throw new Error(error.message);
+}
+
+// ─── showing a product ─────────────────────────────────────────────────
+
+const SHORT_UNITS: Record<string, string> = {
+  gallon: "gal",
+  gallons: "gal",
+  dozen: "doz",
+  pound: "lb",
+  pounds: "lb",
+  quart: "qt",
+  quarts: "qt",
+  ounce: "oz",
+  ounces: "oz",
+};
+
+/** "gal" for gallon, "doz" for dozen; anything else as it's written. */
+export const shortUnit = (unit: string): string => SHORT_UNITS[unit.trim().toLowerCase()] ?? unit;
+
+/** What a quantity of it is worth at today's price; null with no price. */
+export function worth(quantity: number, price: number | null | undefined): number | null {
+  if (price === null || price === undefined) return null;
+  return Math.round(Number(quantity) * Number(price) * 100) / 100;
+}
+
+export const money = (n: number) =>
+  `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** "$10" for a whole price, "$7.50" otherwise. */
+export const priceWords = (price: number | null | undefined) =>
+  price === null || price === undefined ? "—" : Number.isInteger(Number(price)) ? `$${Number(price)}` : money(Number(price));
+
+/** A product as its form starts out. */
+export function draftOf(p: RealProduct): ProductDraft {
+  return {
+    name: p.name,
+    unit: p.unit,
+    price: p.price === null || p.price === undefined ? "" : String(p.price),
+    forecastOverride: p.forecast_override === null || p.forecast_override === undefined ? "" : String(p.forecast_override),
+    typeCode: p.type_code ?? "",
+    icon: p.icon ?? "",
+  };
 }

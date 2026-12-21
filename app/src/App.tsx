@@ -6,6 +6,7 @@ import Milkings from "./routes/Milkings";
 import Genetics from "./routes/Genetics";
 import Sires from "./routes/Sires";
 import StoreProducts from "./routes/StoreProducts";
+import StoreProduct from "./routes/StoreProduct";
 import StoreOrders from "./routes/StoreOrders";
 import Breedings from "./routes/Breedings";
 import AlertsPage from "./routes/Alerts";
@@ -91,6 +92,7 @@ export default function App() {
                 <Route path="/grazing/record" element={<GrazingRecordPage />} />
                 <Route path="/grazing/payment-record" element={<PaymentRecordPage />} />
                 <Route path="/store/products" element={<StoreProducts />} />
+                <Route path="/store/products/:id" element={<StoreProduct />} />
                 <Route path="/store/orders" element={<StoreOrders />} />
                 <Route path="/store/customers" element={<StoreCustomers />} />
                 <Route path="/store/customers/:id" element={<StoreCustomerDetail />} />

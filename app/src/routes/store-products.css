@@ -1,157 +1,280 @@
 @import "./store-orders.css";
 
-.product-panel {
-  border: 1px solid var(--ink);
-  background: var(--page);
-  padding: 20px;
-  margin-top: 24px;
-}
+/* ── Products: a card each ─────────────────────────────────────────────── */
 
-.product-panel__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 4px;
-}
-
-.product-panel__desc {
-  font-size: 13px;
-  color: var(--ink-soft);
-  margin-bottom: 20px;
-  max-width: 68ch;
-}
-
-.batch-entry {
+.product-cards {
   display: grid;
-  grid-template-columns: 150px 1fr 120px 130px;
-  gap: 8px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+  max-width: 1080px;
 }
 
-.batch-entry__field {
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  border: 1px solid var(--hairline);
+.product-card {
+  display: block;
   background: var(--paper);
+  border: 1px solid var(--hairline);
+  padding: 16px 18px 14px;
+  color: var(--ink);
+  text-decoration: none;
 }
 
-.batch-entry__action {
-  min-height: 48px;
+a.product-card:hover {
+  border-color: var(--ink);
+}
+
+.product-card--new {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--ink);
-  font: 500 13px/1 var(--font-sans);
-}
-
-.batch-entry__action--filled {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-button.batch-entry__action {
+  min-height: 190px;
+  background: transparent;
+  border: 1px dashed var(--ink-faint);
+  color: var(--ink-muted);
+  font: 500 14px var(--font-sans);
   cursor: pointer;
 }
 
-button.batch-entry__action:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.batch-entry__input {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--ink);
-  font-size: 15px;
-  padding: 0;
-}
-
-.batch-entry__input:focus-visible {
-  outline: 2px solid var(--herd-green);
-  outline-offset: 2px;
-}
-
-.batch-entry__qty-input {
-  width: 88px;
-  border: none;
-  background: transparent;
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 500;
-  padding: 0;
-}
-
-.batch-entry__qty-input:focus-visible {
-  outline: 2px solid var(--herd-green);
-  outline-offset: 2px;
-}
-
-.attribution-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1px;
-  background: var(--hairline);
-  border: 1px solid var(--hairline);
+.product-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 14px;
 }
 
-.attribution-cell {
-  background: var(--paper);
-  padding: 10px 12px;
+.product-card__name {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  min-width: 0;
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
+  font-size: 24px;
+  line-height: 1.1;
 }
 
-.attribution-cell--excluded {
-  background: var(--hazard-yellow-wash-strong);
+.product-card__price {
+  font-size: 14px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.product-card__stock {
+  font-size: 28px;
+  line-height: 1.1;
+  margin-top: 4px;
+}
+
+.product-card__unit {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.product-card__zero {
+  color: var(--ink-faint);
+}
+
+.product-card__legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.product-card__foot {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--hairline);
+  margin-top: 14px;
+  padding-top: 10px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+/* Reserved and available, as shares of what's in stock. */
+.stock-bar {
+  display: flex;
+  height: 10px;
+  margin: 8px 0 8px;
+  background: var(--hairline);
+}
+
+.stock-bar i {
+  display: block;
+  height: 100%;
+}
+
+.stock-bar__reserved,
+.stock-key--reserved {
+  background: var(--ochre);
+}
+
+.stock-bar__available,
+.stock-key--available {
+  background: var(--herd-green);
+}
+
+.stock-key {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+}
+
+.products-note {
+  font-size: 13px;
+  color: var(--ink-muted);
+  padding: 8px 0;
+}
+
+.products-note--error {
+  color: var(--red);
+}
+
+/* ── a box on the page: the new product form, Details, Inventory… ──────── */
+
+.product-box {
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  padding: 18px 20px;
+  margin-top: 18px;
+  max-width: 1080px;
+}
+
+.product-box__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.product-box__title {
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
+  font-size: 22px;
+  line-height: 1;
+  margin: 0;
+}
+
+.product-box__sum {
+  font: 400 13px var(--font-mono);
+  color: var(--ink-muted);
+}
+
+.product-box__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.product-fields {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 18px;
+}
+
+.product-fields label {
+  font-size: 13px;
+}
+
+.product-fields .order-select {
+  width: 100%;
+}
+
+.product-fields__icon {
+  grid-column: 1 / -1;
+}
+
+.product-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.product-stats {
+  max-width: 1080px;
+}
+
+/* A row opened under a batch: change it, or take some out. */
+.batch-form {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 12px 8px 14px;
+  background: var(--paper-tint);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.batch-form label {
+  font-size: 13px;
+}
+
+.batch-form__error {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--red);
+}
+
+.batch-form__hint {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.batch-total {
+  font-weight: 500;
+}
+
+.batch-acts {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.batch-from {
+  font-size: 12px;
+  color: var(--ink-muted);
 }
 
 @media (max-width: 860px) {
-  /* 16px or Safari zooms on focus; see sign-in.css. */
-  .batch-entry__input,
-  .batch-entry__qty-input {
-    font-size: 16px;
+  .batch-acts {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 860px) {
+  .product-fields {
+    grid-template-columns: 1fr 1fr;
   }
 
-  .batch-entry {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  }
-
-  .product-panel {
+  .product-box {
     padding: 14px;
-  }
-
-  .product-panel__head {
-    flex-wrap: wrap;
-    gap: 8px;
   }
 }
 
 @media (max-width: 480px) {
-  .batch-entry {
+  .product-fields {
     grid-template-columns: 1fr;
   }
 }
 
-/* An open toggle, not a second primary action. Filling it the same black
-   as "Add batch" put two identical dark bars side by side with no way to
-   tell which one saves. */
-.batch-entry__action--on {
-  background: var(--paper-tint);
-  border-color: var(--ink);
-  color: var(--ink);
-}
+/* ── milk, cow by cow, when it's added ─────────────────────────────────── */
 
-/* Per-animal attribution on the batch form. */
 .per-animal {
   border: 1px solid var(--hairline);
   background: var(--paper);
   padding: 14px;
-  margin-bottom: 16px;
+  margin-top: 12px;
+  flex-basis: 100%;
 }
 
 .per-animal__grid {
@@ -211,60 +334,12 @@ button.batch-entry__action:disabled {
   }
 }
 
-.attribution-cell__name {
-  flex: 1;
-  min-width: 0;
-  font-size: 15px;
-  display: flex;
-  flex-direction: column;
-}
-
-.attribution-cell__days {
-  font-size: 12px;
-  color: var(--ink-muted);
-}
-
-@media (max-width: 860px) {
-  .attribution-grid {
-    /* Three fixed columns, each holding an ear tag, a name and a number,
-       can't fit 390px — the third cell was sliced off the screen edge.
-       auto-fit collapses to as many as actually fit. */
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  }
-}
-
-@media (max-width: 420px) {
-  .attribution-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Creating and editing a product, and discarding stock. Same control
-   styling as the store's other forms. */
-.product-form {
-  border: 1px solid var(--hairline);
-  padding: 16px;
-  margin: 16px 0;
-}
-
-.product-form__fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-}
-
-@media (max-width: 420px) {
-  .product-form__fields {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Under the batch form, for milk: who it's credited to, or that nobody is. */
+/* Under the add form, for milk: who it's credited to, or that nobody is. */
 .batch-entry__note {
-  margin: 8px 0 0;
+  flex-basis: 100%;
+  margin: 0;
   font-size: 13px;
   color: var(--ink-muted);
-  text-wrap: pretty;
 }
 
 .batch-entry__note--warn {

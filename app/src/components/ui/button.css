@@ -33,3 +33,13 @@
 .btn--outline:hover {
   background: var(--paper-tint);
 }
+
+/* Not pressable yet — nothing to save, or a field still to fill. */
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn--filled:disabled:hover {
+  opacity: 0.4;
+}

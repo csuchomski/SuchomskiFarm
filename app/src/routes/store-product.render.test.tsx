@@ -161,8 +161,30 @@ describe("A product's page · numbers", () => {
 });
 
 describe("A product's page · details", () => {
-  it("saves only once something's changed, keeping its type", async () => {
+  const edit = () => fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+  it("keeps its settings put away until Edit", async () => {
     await mount(1);
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
+    edit();
+    expect(screen.getByRole("region", { name: "Details" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("throws away changes on Cancel", async () => {
+    await mount(1);
+    edit();
+    fireEvent.change(box("Details").getByLabelText("Price / unit"), { target: { value: "99" } });
+    fireEvent.click(box("Details").getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("region", { name: "Details" })).toBeNull();
+    edit();
+    expect((box("Details").getByLabelText("Price / unit") as HTMLInputElement).value).toBe("10");
+    expect(updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("saves only once something's changed, keeping its type, then puts the settings away", async () => {
+    await mount(1);
+    edit();
     const save = box("Details").getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.change(box("Details").getByLabelText("Price / unit"), { target: { value: "12" } });
@@ -174,10 +196,12 @@ describe("A product's page · details", () => {
       1,
       { name: "Milk", unit: "gallon", price: "12", forecastOverride: "", typeCode: "milk", icon: "cheese" },
     ]);
+    await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Details" })).toBeNull());
   });
 
   it("shows its icon pressed, from an older name for it", async () => {
     await mount(1);
+    edit();
     expect(box("Details").getByRole("radio", { checked: true }).getAttribute("aria-label")).toBe("Milk");
   });
 });

@@ -91,6 +91,7 @@ export default function StoreProduct() {
 
   const [result, setResult] = useState<Fetch>({ state: "loading" });
   const [draft, setDraft] = useState<ProductDraft | null>(null);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   // A failure, said where it happened: under Details, the add form, or the open row.
   const [error, setError] = useState<{ where: "details" | "add" | "row"; message: string } | null>(null);
@@ -291,7 +292,20 @@ export default function StoreProduct() {
         await updateProduct(product.id, draft);
       },
       "Saved.",
+      () => setEditing(false),
     );
+  };
+  // Its settings are put away until Edit: the page is for its stock.
+  const startEdit = () => {
+    if (!product) return;
+    setDraft(draftOf(product));
+    setError(null);
+    setEditing(true);
+  };
+  // What was typed is dropped: Edit starts again from what's saved.
+  const cancelEdit = () => {
+    setError(null);
+    setEditing(false);
   };
 
   if (result.state === "ok" && !product) {
@@ -324,6 +338,13 @@ export default function StoreProduct() {
             "Product"
           )
         }
+        actions={
+          product && !editing ? (
+            <Button variant="filled" onClick={startEdit}>
+              Edit
+            </Button>
+          ) : undefined
+        }
       />
 
       {result.state === "loading" && <p className="products-note">Loading…</p>}
@@ -343,17 +364,24 @@ export default function StoreProduct() {
           </div>
 
           {/* ── its settings ── */}
-          <section className="product-box" aria-label="Details">
-            <div className="product-box__head">
-              <h2 className="product-box__title">Details</h2>
-              <Button variant="filled" size="sm" disabled={busy || !dirty || draftProblem !== null} onClick={handleSave}>
-                {busy && dirty ? "Saving…" : "Save"}
-              </Button>
-            </div>
-            <ProductForm draft={draft} onChange={setDraft} />
-            {dirty && draftProblem && <p className="products-note">{draftProblem}</p>}
-            {errorAt("details") && <p className="products-note products-note--error">{errorAt("details")}</p>}
-          </section>
+          {editing && (
+            <section className="product-box" aria-label="Details">
+              <div className="product-box__head">
+                <h2 className="product-box__title">Details</h2>
+                <span style={{ display: "flex", gap: 8 }}>
+                  <Button variant="filled" size="sm" disabled={busy || !dirty || draftProblem !== null} onClick={handleSave}>
+                    {busy && dirty ? "Saving…" : "Save"}
+                  </Button>
+                  <Button size="sm" disabled={busy} onClick={cancelEdit}>
+                    Cancel
+                  </Button>
+                </span>
+              </div>
+              <ProductForm draft={draft} onChange={setDraft} />
+              {dirty && draftProblem && <p className="products-note">{draftProblem}</p>}
+              {errorAt("details") && <p className="products-note products-note--error">{errorAt("details")}</p>}
+            </section>
+          )}
 
           {/* ── what's on hand ── */}
           <section className="product-box" aria-label="Inventory">

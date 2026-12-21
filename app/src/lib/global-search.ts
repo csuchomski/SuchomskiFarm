@@ -168,7 +168,7 @@ export async function loadSearchItems(input: {
       kind: "product",
       label: p.name,
       detail: `Product · by the ${p.unit}`,
-      to: `/store/products?product=${p.id}`,
+      to: `/store/products/${p.id}`,
       also: [],
     });
   }

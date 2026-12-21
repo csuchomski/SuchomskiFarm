@@ -66,10 +66,27 @@ vi.mock("../lib/store-access", async (importOriginal) => ({
   decideStoreAccess: (b: number, c: string, st: "approved" | "declined") => decideStoreAccess(b, c, st),
 }));
 
+/** What the database holds now: changing or cancelling a waiting order
+ *  updates it, so the page is checked against what it reads back. */
+type OrderRow = Omit<(typeof orders)[number], "cancelled_date"> & { cancelled_date: string | null };
+let liveOrders: OrderRow[] = orders.map((o) => ({ ...o }));
+let orderError: string | null = null;
+const changeReservation = vi.fn(async (id: number, quantity: number) => {
+  if (orderError) throw new Error(orderError);
+  liveOrders = liveOrders.map((o) => (o.id === id ? { ...o, quantity } : o));
+});
+const cancelOrder = vi.fn(async (id: number) => {
+  liveOrders = liveOrders.map((o) =>
+    o.id === id ? { ...o, status: "cancelled", cancelled_date: "2026-08-06T12:00:00Z" } : o,
+  );
+});
+
 vi.mock("../lib/orders", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/orders")>()),
   fetchCustomers: vi.fn(async () => customers),
-  fetchOrders: vi.fn(async () => orders),
+  fetchOrders: vi.fn(async () => liveOrders),
+  changeReservation: (id: number, q: number) => changeReservation(id, q),
+  cancelOrder: (id: number) => cancelOrder(id),
 }));
 
 vi.mock("../lib/store-data", async (importOriginal) => ({
@@ -128,6 +145,10 @@ afterEach(() => {
   recordJarReturn.mockClear();
   setJarCount.mockClear();
   jarBalances = new Map([["cust-1", 4]]);
+  changeReservation.mockClear();
+  cancelOrder.mockClear();
+  liveOrders = orders.map((o) => ({ ...o }));
+  orderError = null;
 });
 
 const mount = async (id: string) => {
@@ -415,5 +436,75 @@ describe("Customer detail · approving a new account", () => {
     cleanup();
     await mount("cust-2");
     expect(screen.queryByText(/Waiting for your approval|Declined\./)).toBeNull();
+  });
+});
+
+describe("Customer detail · waiting for pickup", () => {
+  const waiting = () => screen.getByRole("region", { name: "Waiting for pickup" });
+
+  it("lists what they've reserved, with a way into the order's details", async () => {
+    await mount("cust-1");
+    const box = within(waiting());
+    expect(box.getByText("2 gallon")).toBeTruthy();
+    expect(box.getByText("$20.00")).toBeTruthy();
+    expect(box.getByRole("link", { name: "Order 12 details" }).getAttribute("href")).toBe("/store/orders?order=12");
+    // Only the waiting order: the collected ones are in the history.
+    expect(box.queryByText(/order #9|order #8/)).toBeNull();
+  });
+
+  it("isn't there for someone with nothing waiting", async () => {
+    await mount("cust-2");
+    expect(screen.queryByRole("region", { name: "Waiting for pickup" })).toBeNull();
+  });
+
+  it("changes the quantity, offering up to what it holds plus what's unreserved", async () => {
+    await mount("cust-1");
+    fireEvent.click(within(waiting()).getByRole("button", { name: "Change order 12" }));
+    const form = within(screen.getByRole("group", { name: "Change order 12" }));
+    const select = form.getByRole("combobox") as HTMLSelectElement;
+    // 2 held + 4 unreserved, by the half gallon.
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(
+      ["0.5", "1", "1.5", "2", "2.5", "3", "3.5", "4", "4.5", "5", "5.5", "6"],
+    );
+    expect(select.value).toBe("2");
+    const save = form.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+
+    fireEvent.change(select, { target: { value: "3.5" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(changeReservation).toHaveBeenCalledWith(12, 3.5));
+    await screen.findByText("Order #12 is now 3.5 gallon — the stock held for it moved with it.");
+    expect(within(waiting()).getByText("3.5 gallon")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Change order 12" })).toBeNull();
+  });
+
+  it("says why a change was refused, and keeps the form open", async () => {
+    orderError = "Not enough on the shelf — only 1 more is unreserved";
+    await mount("cust-1");
+    fireEvent.click(within(waiting()).getByRole("button", { name: "Change order 12" }));
+    const form = within(screen.getByRole("group", { name: "Change order 12" }));
+    fireEvent.change(form.getByRole("combobox"), { target: { value: "6" } });
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    await screen.findByText("Not enough on the shelf — only 1 more is unreserved");
+    expect(screen.getByRole("group", { name: "Change order 12" })).toBeTruthy();
+  });
+
+  it("cancels only once it's confirmed", async () => {
+    await mount("cust-1");
+    fireEvent.click(within(waiting()).getByRole("button", { name: "Cancel order 12" }));
+    const ask = within(screen.getByRole("group", { name: "Cancel order 12" }));
+    expect(ask.getByText(/Cancel order #12, 2 gallon of milk\?/)).toBeTruthy();
+    expect(cancelOrder).not.toHaveBeenCalled();
+
+    fireEvent.click(ask.getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("group", { name: "Cancel order 12" })).toBeNull();
+    expect(cancelOrder).not.toHaveBeenCalled();
+
+    fireEvent.click(within(waiting()).getByRole("button", { name: "Cancel order 12" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Cancel order 12" })).getByRole("button", { name: "Cancel order" }));
+    await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith(12));
+    await screen.findByText("Order #12 cancelled — the stock is back on the shelf.");
+    // Nothing left waiting, and it's in the history as cancelled.
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Waiting for pickup" })).toBeNull());
   });
 });

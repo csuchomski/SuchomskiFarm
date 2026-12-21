@@ -2,7 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { OpsShell, PageHeader } from "../components/shell/OpsShell";
 import { Pill, Button, StatTile, GridRow, Callout, InfoTip, SaveToast, NoMatches, SortHeader, TableFilter, useTableView } from "../components/ui";
-import { fetchCustomers, fetchOrders, customerName, type Customer, type RealOrder } from "../lib/orders";
+import {
+  cancelOrder,
+  changeReservation,
+  customerName,
+  expectedValue,
+  fetchCustomers,
+  fetchOrders,
+  type Customer,
+  type RealOrder,
+} from "../lib/orders";
+import { quantityLabel, quantityOptions, stepFor } from "../lib/quantities";
 import {
   deleteCustomer,
   hasLogin,
@@ -91,6 +101,9 @@ export default function StoreCustomerDetail() {
   // The lines behind the count. Folded away: the number is what the page is
   // opened for, and the history is for when the number looks wrong.
   const [showJarHistory, setShowJarHistory] = useState(false);
+  // An order waiting for pickup, being changed or cancelled.
+  const [changing, setChanging] = useState<{ id: number; quantity: string } | null>(null);
+  const [cancelling, setCancelling] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     if (businessId === null) {
@@ -148,6 +161,55 @@ export default function StoreCustomerDetail() {
   );
 
   const past = orders.filter((o) => o.picked_up_date || o.cancelled_date);
+  const waitingView = useTableView(open, [
+    { key: "product", value: (o) => productName(o.product_id) },
+    { key: "reserved", value: (o) => o.reserved_date },
+    { key: "qty", value: (o) => Number(o.quantity) },
+    { key: "value", value: (o) => expectedValue(o, productById.get(o.product_id)?.price) },
+  ]);
+
+  /** What a waiting order can be changed to: a step at a time, up to what
+   * it holds plus what's unreserved. Its own quantity is always on the list. */
+  const changeChoices = (o: RealOrder): number[] => {
+    const p = productById.get(o.product_id);
+    const cap = Number(o.quantity) + Math.max(0, p?.openToShop ?? 0);
+    const choices = quantityOptions(p ? stepFor(p) : 1, cap);
+    return choices.includes(Number(o.quantity))
+      ? choices
+      : [...choices, Number(o.quantity)].sort((a, b) => a - b);
+  };
+
+  const handleChange = async (o: RealOrder, quantity: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await changeReservation(o.id, quantity);
+      await refresh();
+      setChanging(null);
+      setNote(
+        `Order #${o.id} is now ${quantityLabel(quantity, productUnit(o.product_id))} — the stock held for it moved with it.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCancelOrder = async (o: RealOrder) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await cancelOrder(o.id);
+      await refresh();
+      setCancelling(null);
+      setNote(`Order #${o.id} cancelled — the stock is back on the shelf.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const jarsHeld = load.state === "ok" ? load.jarsHeld : 0;
   const jarLines = load.state === "ok" ? load.jarLines : EMPTY_LINES;
@@ -461,6 +523,133 @@ export default function StoreCustomerDetail() {
             </div>
           )}
 
+          {/* ── what they're waiting to collect ── */}
+          {open.length > 0 && (
+            <section className="customer-waiting" aria-label="Waiting for pickup">
+              <div className="serif" style={{ fontSize: 21, margin: "32px 0 4px" }}>
+                Waiting for pickup
+              </div>
+              <GridRow cols={WAIT_COLS} mobileCols={WAIT_COLS_SM} as="header">
+                <SortHeader view={waitingView} col="product">Order</SortHeader>
+                <SortHeader view={waitingView} col="reserved" className="hide-sm">Reserved</SortHeader>
+                <SortHeader view={waitingView} col="qty" className="text-right">Qty</SortHeader>
+                <SortHeader view={waitingView} col="value" className="text-right hide-sm">Value</SortHeader>
+                <span className="text-right">Actions</span>
+              </GridRow>
+              {waitingView.rows.map((o) => {
+                const value = expectedValue(o, productById.get(o.product_id)?.price);
+                const unit = productUnit(o.product_id);
+                const reserved = o.reserved_date ? new Date(o.reserved_date).toLocaleDateString() : "—";
+                const draft = changing?.id === o.id ? changing : null;
+                return (
+                  <div key={o.id}>
+                    <GridRow cols={WAIT_COLS} mobileCols={WAIT_COLS_SM} as="body">
+                      <span style={{ minWidth: 0 }}>
+                        {productName(o.product_id)}
+                        <br />
+                        <Link
+                          to={`/store/orders?order=${o.id}`}
+                          style={{ fontSize: 13 }}
+                          aria-label={`Order ${o.id} details`}
+                        >
+                          order #{o.id}
+                        </Link>
+                        <span className="show-sm" style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                          reserved {reserved}
+                        </span>
+                      </span>
+                      <span className="hide-sm" style={{ fontSize: 13, color: "var(--ink-muted)" }}>
+                        {reserved}
+                      </span>
+                      <span className="mono text-right">{quantityLabel(Number(o.quantity), unit)}</span>
+                      <span className="mono text-right hide-sm">{value === null ? "—" : money(value)}</span>
+                      <span style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+                        <button
+                          type="button"
+                          className="link-button mono"
+                          disabled={busy}
+                          aria-label={`Change order ${o.id}`}
+                          onClick={() => {
+                            setCancelling(null);
+                            setChanging({ id: o.id, quantity: String(Number(o.quantity)) });
+                            setError(null);
+                          }}
+                        >
+                          change
+                        </button>
+                        <button
+                          type="button"
+                          className="link-button mono"
+                          disabled={busy}
+                          aria-label={`Cancel order ${o.id}`}
+                          onClick={() => {
+                            setChanging(null);
+                            setCancelling(o.id);
+                            setError(null);
+                          }}
+                        >
+                          cancel
+                        </button>
+                      </span>
+                    </GridRow>
+
+                    {draft && (
+                      <div className="pickup-row" role="group" aria-label={`Change order ${o.id}`}>
+                        <label style={{ fontSize: 13 }}>
+                          <div className="eyebrow">Quantity</div>
+                          <select
+                            className="order-select"
+                            value={draft.quantity}
+                            onChange={(e) => setChanging({ id: o.id, quantity: e.target.value })}
+                          >
+                            {changeChoices(o).map((q) => (
+                              <option key={q} value={String(q)}>
+                                {quantityLabel(q, unit)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          disabled={busy || Number(draft.quantity) === Number(o.quantity)}
+                          onClick={() => void handleChange(o, Number(draft.quantity))}
+                        >
+                          {busy ? "Saving…" : "Save"}
+                        </Button>
+                        <Button size="sm" disabled={busy} onClick={() => setChanging(null)}>
+                          Keep it
+                        </Button>
+                        <span style={{ fontSize: 13, color: "var(--ink-muted)", flexBasis: "100%" }}>
+                          Up to {quantityLabel(changeChoices(o).at(-1) ?? Number(o.quantity), unit)}: what this order
+                          holds plus what's unreserved on the shelf.
+                        </span>
+                      </div>
+                    )}
+
+                    {cancelling === o.id && (
+                      <div className="pickup-row undo-row" role="group" aria-label={`Cancel order ${o.id}`}>
+                        <div style={{ flexBasis: "100%", fontSize: 15 }}>
+                          <strong style={{ fontWeight: 500 }}>
+                            Cancel order #{o.id}, {quantityLabel(Number(o.quantity), unit)} of{" "}
+                            {productName(o.product_id).toLowerCase()}?
+                          </strong>{" "}
+                          The stock held for it goes back on the shelf.
+                        </div>
+                        <Button variant="filled" size="sm" disabled={busy} onClick={() => void handleCancelOrder(o)}>
+                          {busy ? "Cancelling…" : "Cancel order"}
+                        </Button>
+                        <Button size="sm" disabled={busy} onClick={() => setCancelling(null)}>
+                          Keep it
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          )}
+
           {/* ── the farm's jars ── */}
           {showJars && businessId !== null && (
             <section className="customer-jars" aria-label="Jars">
@@ -711,6 +900,9 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const WAIT_COLS = "1fr 110px 100px 100px 120px";
+const WAIT_COLS_SM = "1fr 84px 110px";
 
 const HIST_COLS = "1fr 110px 110px 120px";
 const HIST_COLS_SM = "1fr 84px 84px";

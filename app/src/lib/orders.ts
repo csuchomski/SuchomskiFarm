@@ -45,6 +45,11 @@ export interface RealOrder {
   placed_by?: string | null;
   picked_up_by?: string | null;
   cancelled_by?: string | null;
+  /** A reservation changed while it waited (095): what was first asked
+   * for, and when and by whom it was last changed. */
+  original_quantity?: number | null;
+  changed_at?: string | null;
+  changed_by?: string | null;
   /** When the order emails went (093). */
   owner_notified_at?: string | null;
   customer_notified_at?: string | null;
@@ -70,7 +75,7 @@ export interface Customer {
 }
 
 const ORDER_COLUMNS =
-  "id, customer_id, product_id, quantity, status, reserved_date, picked_up_date, cancelled_date, unit_price, total_cost, amount_paid, payment_method, business_id, schedule_id, fulfilled_week, added_from, added_to, placed_by, picked_up_by, cancelled_by, owner_notified_at, customer_notified_at";
+  "id, customer_id, product_id, quantity, status, reserved_date, picked_up_date, cancelled_date, unit_price, total_cost, amount_paid, payment_method, business_id, schedule_id, fulfilled_week, added_from, added_to, placed_by, picked_up_by, cancelled_by, original_quantity, changed_at, changed_by, owner_notified_at, customer_notified_at";
 
 // ─── reads ─────────────────────────────────────────────────────────────
 
@@ -420,6 +425,17 @@ export function undoPickupWords(
     `Any of your jars it counted out come off ${names.customer}'s count.`,
   ];
   return { headline: `Undo ${names.customer}'s pickup of ${amount}?`, changes };
+}
+
+/**
+ * Change how much a reservation is for (095). The stock held for it moves
+ * with it: more is held from the shelf, or the difference goes back. The
+ * database refuses more than is unreserved, and anything but an order still
+ * waiting for pickup.
+ */
+export async function changeReservation(orderId: number, quantity: number): Promise<void> {
+  const { error } = await supabase.rpc("change_reservation", { p_order_id: orderId, p_quantity: quantity });
+  if (error) throw new Error(error.message);
 }
 
 export async function cancelOrder(orderId: number): Promise<void> {

@@ -94,6 +94,29 @@ describe("orderTimeline", () => {
   });
 });
 
+describe("orderTimeline · a changed reservation", () => {
+  const changed = { original_quantity: 1, changed_at: "2026-12-18T15:00:00Z", changed_by: OWNER, placed_by: "joe" };
+
+  it("says what it was changed from and to, and by whom, between placed and picked up", () => {
+    const t = orderTimeline(order({ ...changed, quantity: 2.5 }), ctx);
+    expect(t.map((e) => e.key)).toEqual(["placed", "changed"]);
+    expect(t[1].what).toBe("Changed from 1 gallon to 2.5 gallon by you");
+  });
+
+  it("after a pickup says only what it was first, since the quantity is now what was collected", () => {
+    const t = orderTimeline(
+      order({ ...changed, quantity: 2, status: "completed", picked_up_date: "2026-12-20T15:00:00Z", amount_paid: 20 }),
+      ctx,
+    );
+    expect(t.map((e) => e.key)).toEqual(["placed", "changed", "picked-up"]);
+    expect(t[1].what).toBe("Changed by you — first reserved as 1 gallon");
+  });
+
+  it("isn't there for an order never changed", () => {
+    expect(orderTimeline(order({ placed_by: "joe" }), ctx).some((e) => e.key === "changed")).toBe(false);
+  });
+});
+
 describe("dayLabel", () => {
   it("reads a produced date as that day, not the UTC midnight before it", () => {
     expect(dayLabel("2026-12-06")).toBe("Sun, Dec 6");

@@ -75,6 +75,21 @@ export function orderTimeline(o: RealOrder, ctx: People & { unit: string }): Tim
             : `Placed by ${who} for ${ctx.customer}`,
     });
   }
+  if (o.changed_at && o.original_quantity !== null && o.original_quantity !== undefined) {
+    const who = by(o.changed_by);
+    const from = `${Number(o.original_quantity)} ${ctx.unit}`.trim();
+    const to = `${Number(o.quantity)} ${ctx.unit}`.trim();
+    // While it waits, its quantity is what it was changed to. After a pickup
+    // it's what was collected, which may be less — so only "from" is known.
+    entries.push({
+      key: "changed",
+      at: o.changed_at,
+      what:
+        o.status === "reserved"
+          ? `Changed from ${from} to ${to}${who === null ? "" : ` by ${who}`}`
+          : `Changed${who === null ? "" : ` by ${who}`} — first reserved as ${from}`,
+    });
+  }
   if (o.owner_notified_at) {
     entries.push({ key: "owner-email", at: o.owner_notified_at, what: "Order email sent to the farm" });
   }

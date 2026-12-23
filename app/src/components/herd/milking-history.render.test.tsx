@@ -256,3 +256,32 @@ describe("A note on a milking", () => {
   });
 });
 
+
+describe("Milking history · a day's header", () => {
+  const day = (n: number) =>
+    Array.from({ length: n }, (_, i) => rec(`m${i}`, i % 2 ? "daisy" : "patience", "2026-12-10", 1));
+  const headerOf = async (list: ReturnType<typeof rec>[]) => {
+    const { MilkingHistory } = await import("./MilkingHistory");
+    render(
+      <MilkingHistory
+        records={list as never}
+        animals={animals}
+        lactations={lactations}
+        unit="gallon"
+        currentDate="2026-12-11"
+        onPickDay={onPickDay}
+        onChanged={onChanged}
+      />,
+    );
+    return [...document.querySelectorAll(".milking-day__head")].find((b) => b.textContent?.includes("Dec 10"))!
+      .textContent;
+  };
+
+  it("leaves the count off for five milkings or fewer: the rows show them", async () => {
+    expect(await headerOf(day(5))).toBe("Yesterday · Thu, Dec 105 gallon");
+  });
+
+  it("counts them past five", async () => {
+    expect(await headerOf(day(6))).toBe("Yesterday · Thu, Dec 106 gallon · 6 milkings");
+  });
+});

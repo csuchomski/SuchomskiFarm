@@ -33,6 +33,9 @@ import "../../routes/store-orders.css";
 // Time · cow · amount · note · actions. The same tracks in both modes, so a
 // value and the field that edits it sit in the same place. On a phone the
 // note column folds under the cow.
+/** A day's header counts its milkings only past this many. */
+const MANY_MILKINGS = 5;
+
 const COLS = "112px minmax(110px, 1fr) 84px minmax(120px, 1.3fr) 156px";
 const COLS_SM = "70px minmax(0, 1fr) 68px 36px";
 
@@ -288,9 +291,13 @@ export function MilkingHistory({
           >
             <span>{dayLabel(d.date, today)}</span>
             <span className="mono" style={{ color: d.records.length ? undefined : "var(--ochre)" }}>
-              {d.records.length
-                ? `${d.total} ${unit} · ${d.records.length} milking${d.records.length === 1 ? "" : "s"}`
-                : "nothing recorded"}
+              {/* How many is only worth saying once there are more than a
+                  couple of cows' worth: the rows underneath show it. */}
+              {d.records.length === 0
+                ? "nothing recorded"
+                : d.records.length > MANY_MILKINGS
+                  ? `${d.total} ${unit} · ${d.records.length} milkings`
+                  : `${d.total} ${unit}`}
             </span>
           </button>
           {d.records.map((r) => {

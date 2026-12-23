@@ -140,8 +140,8 @@ describe("The milking time", () => {
     const days = [...document.querySelectorAll(".milking-day__head")].map((b) => b.textContent);
     expect(days).toEqual([
       "Today · Wed, Dec 9nothing recorded",
-      "Yesterday · Tue, Dec 82.9 gallon · 2 milkings",
-      "Mon, Dec 71.5 gallon · 1 milking",
+      "Yesterday · Tue, Dec 82.9 gallon",
+      "Mon, Dec 71.5 gallon",
       "Sun, Dec 6nothing recorded",
       "Sat, Dec 5nothing recorded",
       "Fri, Dec 4nothing recorded",

@@ -194,9 +194,21 @@ describe("A product's page · details", () => {
     await vi.waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1));
     expect(updateProduct.mock.calls[0]).toEqual([
       1,
-      { name: "Milk", unit: "gallon", price: "12", forecastOverride: "", typeCode: "milk", icon: "cheese" },
+      { name: "Milk", unit: "gallon", price: "12", forecastOverride: "", typeCode: "milk", icon: "cheese", hideWhenEmpty: false },
     ]);
     await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Details" })).toBeNull());
+  });
+
+  it("turns on hiding it in the store when it's out", async () => {
+    await mount(1);
+    edit();
+    const box_ = box("Details");
+    const check = box_.getByLabelText("Hide in store when out of stock") as HTMLInputElement;
+    expect(check.checked).toBe(false);
+    fireEvent.click(check);
+    fireEvent.click(box_.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(updateProduct).toHaveBeenCalledTimes(1));
+    expect(updateProduct.mock.calls[0][1]).toMatchObject({ hideWhenEmpty: true });
   });
 
   it("shows its icon pressed, from an older name for it", async () => {

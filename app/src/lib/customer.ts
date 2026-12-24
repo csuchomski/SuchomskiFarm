@@ -36,7 +36,13 @@ export interface ShopProduct {
   jars_per_unit: number | null;
   /** Batch quantity minus what's already reserved. */
   available: number;
+  /** The farm's choice to take it off the shelf while none is available (097). */
+  hide_when_empty?: boolean;
 }
+
+/** On the shelf: everything, except what the farm hides while it's out. */
+export const onShelf = (p: Pick<ShopProduct, "available" | "hide_when_empty">): boolean =>
+  !(p.hide_when_empty && p.available <= 0);
 
 export interface CustomerOrder {
   id: number;
@@ -198,7 +204,7 @@ export async function restoreMyAccount(): Promise<void> {
 
 export async function fetchShop(): Promise<ShopProduct[]> {
   const [productsRes, batchesRes] = await Promise.all([
-    supabase.from("products").select("id, name, unit, price, business_id, type_code, jars_per_unit").order("name"),
+    supabase.from("products").select("id, name, unit, price, business_id, type_code, jars_per_unit, hide_when_empty").order("name"),
     supabase.from("inventory_batches").select("product_id, quantity, reserved"),
   ]);
   if (productsRes.error) throw new Error(`products: ${productsRes.error.message}`);

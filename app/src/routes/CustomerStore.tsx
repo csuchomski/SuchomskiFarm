@@ -13,6 +13,7 @@ import {
   fetchMyOrders,
   fetchProfile,
   fetchShop,
+  onShelf,
   fetchShopFarmNames,
   shopFarms,
   groupByDate,
@@ -415,6 +416,10 @@ export default function CustomerStore() {
     products.find((p) => p.id === productId)?.business_id === farmId;
   // What the Store and Pickup tabs show: this farm only.
   const shelf = products.filter((p) => p.business_id === farmId);
+  // What's offered: the shelf less anything the farm hides while it's out.
+  // The shelf itself still answers other questions — which product goes in
+  // jars, what an open order was for — whether or not it's for sale today.
+  const forSale = shelf.filter(onShelf);
   const methods = result.state === "ok" ? result.methods : [];
   const methodsHereFarm = methodsFor(methods, farmId);
   const orders = result.state === "ok" ? result.orders : [];
@@ -645,7 +650,7 @@ export default function CustomerStore() {
       )}
 
       {result.state === "ok" &&
-        shelf.map((p) => {
+        forSale.map((p) => {
           const soldOut = p.available <= 0;
           return (
             <div className={`shop-product ${soldOut ? "shop-product--muted" : ""}`} key={p.id}>
@@ -803,7 +808,7 @@ export default function CustomerStore() {
           );
         })}
 
-      {result.state === "ok" && shelf.length === 0 && (
+      {result.state === "ok" && forSale.length === 0 && (
         <p style={{ padding: 24, fontSize: 14, color: "var(--ink-muted)" }}>Nothing in the store just now.</p>
       )}
         </>

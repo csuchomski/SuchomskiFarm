@@ -27,6 +27,8 @@ export interface RealProduct {
   icon?: string | null;
   /** milk, eggs, meat… — see PRODUCT_TYPES. */
   type_code?: string | null;
+  /** Off the store's shelf while nothing is available to buy (097). */
+  hide_when_empty?: boolean;
 }
 
 export interface RealBatch {
@@ -97,7 +99,7 @@ export async function fetchStoreData(scope: StoreScope): Promise<StoreData> {
   const [productsRes, batchesRes, discardsRes, productionRes] = await Promise.all([
     supabase
       .from("products")
-      .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code")
+      .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code, hide_when_empty")
       .eq("business_id", businessId)
       .order("name"),
     supabase
@@ -212,6 +214,8 @@ export interface ProductDraft {
   typeCode: string;
   /** A key from lib/product-icons; blank for "work it out". */
   icon: string;
+  /** Hide it in the store while none is available. */
+  hideWhenEmpty: boolean;
 }
 
 /** type_code drives milk detection (lib/milkings findMilkProduct) and the
@@ -247,13 +251,14 @@ const productFields = (draft: ProductDraft) => ({
   forecast_override: draft.forecastOverride.trim() === "" ? null : Number(draft.forecastOverride),
   type_code: draft.typeCode.trim() || null,
   icon: draft.icon.trim() || null,
+  hide_when_empty: draft.hideWhenEmpty,
 });
 
 export async function createProduct(businessId: number, draft: ProductDraft): Promise<RealProduct> {
   const { data, error } = await supabase
     .from("products")
     .insert({ ...productFields(draft), business_id: businessId })
-    .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code")
+    .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code, hide_when_empty")
     .single();
   if (error) throw new Error(error.message);
   return data as RealProduct;
@@ -264,7 +269,7 @@ export async function updateProduct(id: number, draft: ProductDraft): Promise<Re
     .from("products")
     .update(productFields(draft))
     .eq("id", id)
-    .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code")
+    .select("id, name, unit, price, forecast_override, jars_per_unit, icon, type_code, hide_when_empty")
     .single();
   if (error) throw new Error(error.message);
   return data as RealProduct;
@@ -368,5 +373,6 @@ export function draftOf(p: RealProduct): ProductDraft {
     forecastOverride: p.forecast_override === null || p.forecast_override === undefined ? "" : String(p.forecast_override),
     typeCode: p.type_code ?? "",
     icon: p.icon ?? "",
+    hideWhenEmpty: p.hide_when_empty ?? false,
   };
 }

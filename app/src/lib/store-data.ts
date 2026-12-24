@@ -69,13 +69,38 @@ export interface RealProductionRecord {
  *   on hand      = sum(batch.quantity)
  *   claimed      = sum(batch.reserved)
  *   open to shop = on hand - claimed
- *   held weekly  = needs public.schedules, which is empty — left null.
+ * Weekly pickups aren't in these: the forecasts start from open to shop and
+ * take each pickup off themselves. withWeeklyHold() counts them, for display.
  */
 export interface ProductWithInventory extends RealProduct {
   onHand: number;
   claimed: number;
   openToShop: number;
   batches: RealBatch[];
+}
+
+/**
+ * Stock as the product pages show it, with the weekly hold counted as
+ * reserved. Each batch's share is taken oldest first, as the pickup will.
+ * Never more than is on hand, so stock = reserved + available.
+ */
+export function withWeeklyHold(
+  p: Pick<ProductWithInventory, "onHand" | "claimed" | "openToShop" | "batches">,
+  held: number,
+): { reserved: number; available: number; heldByBatch: Map<number, number> } {
+  const holding = Math.min(held, Math.max(0, Number(p.openToShop)));
+  const heldByBatch = new Map<number, number>();
+  let left = holding;
+  for (const b of [...p.batches].sort((a, z) => a.produced_date.localeCompare(z.produced_date))) {
+    const take = round3(Math.min(left, Math.max(0, Number(b.quantity) - Number(b.reserved))));
+    if (take > 0) heldByBatch.set(b.id, take);
+    left = round3(left - take);
+  }
+  return {
+    reserved: round3(Number(p.claimed) + holding),
+    available: round3(Number(p.openToShop) - holding),
+    heldByBatch,
+  };
 }
 
 export interface StoreData {

@@ -117,6 +117,15 @@ export function isHeld(schedule: Schedule, todayIso: string): boolean {
   return next !== null && next <= addDays(todayIso, HOLD_DAYS);
 }
 
+/** How much of a product is held right now for weekly pickups due within
+ * HOLD_DAYS. Same sum as product_stats().scheduled_demand. */
+export function heldForPickups(schedules: Schedule[], productId: number, todayIso: string): number {
+  const held = schedules
+    .filter((s) => s.product_id === productId && isHeld(s, todayIso))
+    .reduce((sum, s) => sum + Number(s.quantity), 0);
+  return Math.round(held * 1000) / 1000;
+}
+
 export const isActive = (s: Schedule): boolean => s.cancelled_at === null;
 
 /** "in 2 days", "today", "tomorrow" — how far off the next pickup is. */

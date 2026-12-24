@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  heldForPickups,
   isActive,
   isHeld,
   nextPickup,
@@ -245,5 +246,22 @@ describe("weeklyMatchFor", () => {
     expect(weeklyMatchFor({ customer_id: "someone", product_id: 1 }, [base], "2026-12-13")).toBeNull();
     expect(weeklyMatchFor({ customer_id: "chris", product_id: 3 }, [base], "2026-12-13")).toBeNull();
     expect(weeklyMatchFor(order, [{ ...base, cancelled_at: "2026-12-01T00:00:00Z" }], "2026-12-13")).toBeNull();
+  });
+});
+
+describe("heldForPickups", () => {
+  const sunday = (over: Partial<Schedule> = {}) => sched({ day: "Sunday", quantity: 6, ...over });
+
+  it("holds from three days before the pickup, not sooner", () => {
+    expect(heldForPickups([sunday()], 1, "2026-12-23")).toBe(0);
+    expect(heldForPickups([sunday()], 1, "2026-12-24")).toBe(6);
+    expect(heldForPickups([sunday()], 1, "2026-12-27")).toBe(6);
+  });
+
+  it("holds nothing once collected, skipped or cancelled, or for another product", () => {
+    expect(heldForPickups([sunday({ fulfilled_dates: ["2026-12-27"] })], 1, "2026-12-24")).toBe(0);
+    expect(heldForPickups([sunday({ skipped_dates: ["2026-12-27"] })], 1, "2026-12-24")).toBe(0);
+    expect(heldForPickups([sunday({ cancelled_at: "2026-12-20T00:00:00Z" })], 1, "2026-12-24")).toBe(0);
+    expect(heldForPickups([sunday({ product_id: 2 })], 1, "2026-12-24")).toBe(0);
   });
 });

@@ -91,10 +91,14 @@ vi.mock("../lib/milkings", async (importOriginal) => ({
   recordMilkings: (input: unknown) => recordMilkings(input),
 }));
 
+// Far off unless a test says otherwise, so nothing is held whatever day this runs.
+const FAR = "2099-01-04";
+let weeklyStart: string | null = FAR;
+let weeklyDay = "Sunday";
 vi.mock("../lib/schedules", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/schedules")>()),
   fetchSchedules: vi.fn(async () => [
-    { id: 1, customer_id: "chris", product_id: 1, quantity: 6, day: "Sunday", start_date: null, skipped_dates: [],
+    { id: 1, customer_id: "chris", product_id: 1, quantity: 6, day: weeklyDay, start_date: weeklyStart, skipped_dates: [],
       fulfilled_dates: [], cancelled_at: null, business_id: 5, note: "" },
   ]),
 }));
@@ -122,6 +126,8 @@ afterEach(() => {
   cleanup();
   for (const f of [updateProduct, addInventoryBatch, discardInventory, editInventoryBatch, recordMilkings]) f.mockClear();
   lactationRows = [milking("p1")];
+  weeklyStart = FAR;
+  weeklyDay = "Sunday";
 });
 
 const mount = async (id: number) => {
@@ -145,6 +151,21 @@ describe("A product's page · numbers", () => {
     for (const bit of ["3 gal", "Stock", "0.5 gal", "Reserved", "2.5 gal", "Available", "$10 / gal", "Price", "$30.00", "Value", "6 gal", "Held weekly"]) {
       expect(text).toContain(bit);
     }
+  });
+
+  it("counts a weekly pickup coming up as reserved, but still lets the stock be taken out", async () => {
+    const { todayLocal } = await import("../lib/local-time");
+    const { WEEKDAYS } = await import("../lib/schedules");
+    weeklyStart = null;
+    weeklyDay = WEEKDAYS[new Date(`${todayLocal()}T00:00:00Z`).getUTCDay()];
+    await mount(1);
+    const tile = (label: string) =>
+      within(document.querySelector(".product-stats") as HTMLElement).getByText(label).parentElement!.textContent;
+    expect(tile("Stock")).toContain("3 gal");
+    expect(tile("Reserved")).toContain("3 gal");
+    expect(tile("Available")).toContain("0 gal");
+    expect(tile("Held weekly")).toContain("6 gal");
+    expect(box("Inventory").getAllByRole("button", { name: /Take out of batch/ })).toHaveLength(2);
   });
 
   it("says so for a product that isn't on the farm", async () => {

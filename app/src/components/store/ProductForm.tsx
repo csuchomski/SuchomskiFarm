@@ -63,6 +63,14 @@ export function ProductForm({ draft, onChange }: { draft: ProductDraft; onChange
           onChange={(e) => set({ forecastOverride: e.target.value })}
         />
       </label>
+      <label className="product-fields__check">
+        <input
+          type="checkbox"
+          checked={draft.hideWhenEmpty}
+          onChange={(e) => set({ hideWhenEmpty: e.target.checked })}
+        />
+        <span>Hide in store when out of stock</span>
+      </label>
       <div className="product-fields__icon">
         <div className="eyebrow">Icon</div>
         <IconPicker value={icon} onChange={(key: ProductIconKey) => set({ icon: key })} />

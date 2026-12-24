@@ -26,7 +26,15 @@ import "./store-products.css";
 
 type Fetch = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; products: ProductWithInventory[] };
 
-const emptyDraft = (): ProductDraft => ({ name: "", unit: "", price: "", forecastOverride: "", typeCode: "", icon: "" });
+const emptyDraft = (): ProductDraft => ({
+  name: "",
+  unit: "",
+  price: "",
+  forecastOverride: "",
+  typeCode: "",
+  icon: "",
+  hideWhenEmpty: false,
+});
 
 export default function StoreProducts() {
   const { business, farmId } = useWorkspace();
@@ -179,6 +187,7 @@ function ProductCard({ product: p }: { product: ProductWithInventory }) {
         <span>Value</span>
         <span>{value === null || stock === 0 ? "—" : money(value)}</span>
       </div>
+      {p.hide_when_empty && available <= 0 && <div className="product-card__hidden">Hidden in store</div>}
     </Link>
   );
 }

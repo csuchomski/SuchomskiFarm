@@ -1332,3 +1332,30 @@ describe("A new account, before the farm approves it", () => {
     expect(screen.getAllByText("Milk").length).toBeGreaterThan(0);
   });
 });
+
+describe("A product the farm hides while it's out", () => {
+  const shown = () => [...document.querySelectorAll(".shop-product")].map((c) => c.querySelector(".shop-product__name")?.textContent);
+  const eggs = products[1] as (typeof products)[number] & { hide_when_empty?: boolean };
+  afterEach(() => {
+    delete eggs.hide_when_empty;
+    eggs.available = 0;
+  });
+
+  it("still shows, sold out, when the farm hasn't asked to hide it", async () => {
+    await mount();
+    expect(shown()).toEqual(["Milk", "Eggs"]);
+  });
+
+  it("is off the shelf while none is available", async () => {
+    eggs.hide_when_empty = true;
+    await mount();
+    expect(shown()).toEqual(["Milk"]);
+  });
+
+  it("is back as soon as there's some", async () => {
+    eggs.hide_when_empty = true;
+    eggs.available = 2;
+    await mount();
+    expect(shown()).toEqual(["Milk", "Eggs"]);
+  });
+});

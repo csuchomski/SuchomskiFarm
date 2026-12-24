@@ -33,7 +33,7 @@ vi.mock("../lib/store-data", async (importOriginal) => ({
     products: [
       { id: 1, name: "Milk", unit: "gallon", price: 10, forecast_override: null, icon: "Milk", type_code: "milk",
         onHand: 4, claimed: 1, openToShop: 3, batches: [] },
-      { id: 3, name: "Eggs", unit: "dozen", price: 7, forecast_override: null, icon: "Egg", type_code: "eggs",
+      { id: 3, name: "Eggs", unit: "dozen", price: 7, forecast_override: null, icon: "Egg", type_code: "eggs", hide_when_empty: true,
         onHand: 0, claimed: 0, openToShop: 0, batches: [] },
       { id: 4, name: "Ribeye", unit: "pound", price: 18.5, forecast_override: null, icon: null, type_code: "meat",
         onHand: 12, claimed: 2, openToShop: 10, batches: [] },
@@ -96,6 +96,12 @@ describe("Products · cards", () => {
     expect(eggs.getByText("—")).toBeTruthy();
   });
 
+  it("says which are hidden in the store right now", async () => {
+    await mount();
+    expect((await card("Eggs")).getByText("Hidden in store")).toBeTruthy();
+    expect((await card("Milk")).queryByText("Hidden in store")).toBeNull();
+  });
+
   it("gives each its icon: its own, an old name for one, or one worked out from what it is", async () => {
     await mount();
     const icon = async (name: string) =>
@@ -150,7 +156,7 @@ describe("Products · a new product", () => {
     await vi.waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1));
     expect(createProduct.mock.calls[0]).toEqual([
       5,
-      { name: "Pork chops", unit: "pound", price: "9", forecastOverride: "", typeCode: "", icon: "chicken" },
+      { name: "Pork chops", unit: "pound", price: "9", forecastOverride: "", typeCode: "", icon: "chicken", hideWhenEmpty: false },
     ]);
     // On to the new product's page.
     expect((await screen.findByTestId("where")).textContent).toBe("/store/products/77");

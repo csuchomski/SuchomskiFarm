@@ -82,6 +82,30 @@ a.product-card:hover {
   font-size: 13px;
 }
 
+.product-card__hidden {
+  margin-top: 8px;
+  font: 500 11px/1 var(--font-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ochre);
+}
+
+.product-fields__check {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.product-fields__check input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+}
+
 .product-card__foot {
   display: flex;
   justify-content: space-between;

@@ -43,7 +43,14 @@ vi.mock("../lib/store-data", async (importOriginal) => ({
   })),
 }));
 
+let schedules: unknown[] = [];
+vi.mock("../lib/schedules", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/schedules")>()),
+  fetchSchedules: vi.fn(async () => schedules),
+}));
+
 afterEach(() => {
+  schedules = [];
   cleanup();
   createProduct.mockClear();
 });
@@ -80,6 +87,17 @@ describe("Products · cards", () => {
     const beef = await card("Ribeye");
     expect(beef.getByText("$18.50 / lb")).toBeTruthy();
     expect(beef.getByText("$222.00")).toBeTruthy();
+  });
+
+  it("counts a weekly pickup coming up as reserved", async () => {
+    const { todayLocal } = await import("../lib/local-time");
+    const { WEEKDAYS } = await import("../lib/schedules");
+    schedules = [{ id: 1, customer_id: "c", product_id: 1, quantity: 2, start_date: null, skipped_dates: [], fulfilled_dates: [],
+      day: WEEKDAYS[new Date(`${todayLocal()}T00:00:00Z`).getUTCDay()], cancelled_at: null, business_id: 5, note: "", own_jars: false }];
+    await mount();
+    const milk = await card("Milk");
+    expect(milk.getByText("Reserved 3")).toBeTruthy();
+    expect(milk.getByText("Available 1")).toBeTruthy();
   });
 
   it("draws reserved and available as shares of the stock", async () => {

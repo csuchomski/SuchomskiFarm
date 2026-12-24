@@ -11,10 +11,13 @@ import {
   priceWords,
   shortUnit,
   validateProduct,
+  withWeeklyHold,
   worth,
   type ProductDraft,
   type ProductWithInventory,
 } from "../lib/store-data";
+import { fetchSchedules, heldForPickups, type Schedule } from "../lib/schedules";
+import { todayLocal } from "../lib/local-time";
 import { useWorkspace } from "../lib/workspace";
 import "./store-products.css";
 
@@ -24,7 +27,10 @@ import "./store-products.css";
  * product's own page, where it's changed and its stock is managed.
  */
 
-type Fetch = { state: "loading" } | { state: "error"; message: string } | { state: "ok"; products: ProductWithInventory[] };
+type Fetch =
+  | { state: "loading" }
+  | { state: "error"; message: string }
+  | { state: "ok"; products: ProductWithInventory[]; schedules: Schedule[] };
 
 const emptyDraft = (): ProductDraft => ({
   name: "",
@@ -48,8 +54,8 @@ export default function StoreProducts() {
 
   const load = useCallback(async () => {
     if (businessId === null) return;
-    const data = await fetchStoreData({ businessId, farmId });
-    setResult({ state: "ok", products: data.products });
+    const [data, schedules] = await Promise.all([fetchStoreData({ businessId, farmId }), fetchSchedules(businessId)]);
+    setResult({ state: "ok", products: data.products, schedules });
   }, [businessId, farmId]);
 
   useEffect(() => {
@@ -130,7 +136,7 @@ export default function StoreProducts() {
       {result.state === "ok" && (
         <div className="product-cards">
           {products.map((p) => (
-            <ProductCard key={p.id} product={p} />
+            <ProductCard key={p.id} product={p} held={heldForPickups(result.schedules, p.id, todayLocal())} />
           ))}
           {products.length === 0 && !draft && (
             <button type="button" className="product-card product-card--new" onClick={() => setDraft(emptyDraft())}>
@@ -143,11 +149,11 @@ export default function StoreProducts() {
   );
 }
 
-function ProductCard({ product: p }: { product: ProductWithInventory }) {
+function ProductCard({ product: p, held }: { product: ProductWithInventory; held: number }) {
   const unit = shortUnit(p.unit);
   const stock = Number(p.onHand);
-  const reserved = Number(p.claimed);
-  const available = Number(p.openToShop);
+  // Weekly pickups coming up count as reserved.
+  const { reserved, available } = withWeeklyHold(p, held);
   const value = worth(stock, p.price);
   const pct = (n: number) => (stock > 0 ? `${Math.max(0, Math.min(100, (n / stock) * 100))}%` : "0%");
   return (
@@ -187,7 +193,7 @@ function ProductCard({ product: p }: { product: ProductWithInventory }) {
         <span>Value</span>
         <span>{value === null || stock === 0 ? "—" : money(value)}</span>
       </div>
-      {p.hide_when_empty && available <= 0 && <div className="product-card__hidden">Hidden in store</div>}
+      {p.hide_when_empty && Number(p.openToShop) <= 0 && <div className="product-card__hidden">Hidden in store</div>}
     </Link>
   );
 }

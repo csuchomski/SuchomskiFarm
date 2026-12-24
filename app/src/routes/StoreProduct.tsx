@@ -28,6 +28,7 @@ import {
   updateProduct,
   validateDiscard,
   validateProduct,
+  withWeeklyHold,
   worth,
   type DiscardReason,
   type ProductDraft,
@@ -35,7 +36,7 @@ import {
   type StoreData,
 } from "../lib/store-data";
 import { customerName, fetchCustomers, fetchOrders, type Customer, type RealOrder } from "../lib/orders";
-import { fetchSchedules, type Schedule } from "../lib/schedules";
+import { fetchSchedules, heldForPickups, type Schedule } from "../lib/schedules";
 import { weeklyCommitment } from "../lib/forecast";
 import { fetchAnimals, type RealAnimal } from "../lib/herd";
 import { fetchLactations, openLactation, type RealLactation } from "../lib/lactations";
@@ -172,12 +173,15 @@ export default function StoreProduct() {
   const fromMilkings = (b: RealBatch) => production.some((r) => r.batch_id === b.id);
 
   const batches = product?.batches ?? EMPTY_BATCHES;
+  // Weekly pickups coming up count as reserved, though no batch is marked for them.
+  const position = product && ok ? withWeeklyHold(product, heldForPickups(ok.schedules, product.id, todayLocal())) : null;
+  const reservedOf = (b: RealBatch) => round3(Number(b.reserved) + (position?.heldByBatch.get(b.id) ?? 0));
   const batchView = useTableView(batches, [
     { key: "date", value: (b) => b.produced_date },
     { key: "from", value: (b) => fromOf(b) },
     { key: "qty", value: (b) => Number(b.quantity) },
-    { key: "reserved", value: (b) => Number(b.reserved) },
-    { key: "available", value: (b) => Number(b.quantity) - Number(b.reserved) },
+    { key: "reserved", value: (b) => reservedOf(b) },
+    { key: "available", value: (b) => Number(b.quantity) - reservedOf(b) },
     { key: "value", value: (b) => worth(Number(b.quantity), product?.price) },
   ]);
 
@@ -322,7 +326,6 @@ export default function StoreProduct() {
   const stock = product ? Number(product.onHand) : 0;
   const value = product ? worth(stock, product.price) : null;
   const weekly = product && ok ? weeklyCommitment(ok.schedules, product.id) : 0;
-  const totalReserved = round3(batches.reduce((s, b) => s + Number(b.reserved), 0));
 
   return (
     <OpsShell>
@@ -350,14 +353,14 @@ export default function StoreProduct() {
       {result.state === "loading" && <p className="products-note">Loading…</p>}
       {result.state === "error" && <p className="products-note products-note--error">{result.message}</p>}
 
-      {product && draft && (
+      {product && position && draft && (
         <>
           <SaveToast note={note} onDone={() => setNote(null)} />
 
           <div className="stat-row product-stats">
             <StatTile value={stock} unit={unit} label="Stock" />
-            <StatTile value={product.claimed} unit={unit} label="Reserved" />
-            <StatTile value={product.openToShop} unit={unit} label="Available" />
+            <StatTile value={position.reserved} unit={unit} label="Reserved" />
+            <StatTile value={position.available} unit={unit} label="Available" />
             <StatTile value={priceWords(product.price)} unit={`/ ${unit}`} label="Price" />
             <StatTile value={value === null ? "—" : money(value)} label="Value" />
             {weekly > 0 && <StatTile value={weekly} unit={unit} label="Held weekly" />}
@@ -485,7 +488,9 @@ export default function StoreProduct() {
                   <span />
                 </GridRow>
                 {batchView.rows.map((b) => {
+                  // What can be taken out: the weekly hold doesn't stop spoiled milk being poured out.
                   const available = round3(Number(b.quantity) - Number(b.reserved));
+                  const reserved = reservedOf(b);
                   const bValue = worth(Number(b.quantity), product.price);
                   const editing = open?.kind === "edit" && open.batchId === b.id ? open : null;
                   const taking = open?.kind === "takeOut" && open.batchId === b.id ? open : null;
@@ -515,10 +520,10 @@ export default function StoreProduct() {
                           {fromOf(b)}
                         </span>
                         <span className="text-right">{Number(b.quantity)}</span>
-                        <span className="text-right hide-sm" style={{ color: Number(b.reserved) ? undefined : "var(--ink-faint)" }}>
-                          {Number(b.reserved)}
+                        <span className="text-right hide-sm" style={{ color: reserved ? undefined : "var(--ink-faint)" }}>
+                          {reserved}
                         </span>
-                        <span className="text-right hide-sm">{available}</span>
+                        <span className="text-right hide-sm">{round3(Number(b.quantity) - reserved)}</span>
                         <span className="text-right hide-sm">{bValue === null ? "—" : money(bValue)}</span>
                         <span className="batch-acts">
                           {fromMilkings(b) ? (
@@ -675,8 +680,8 @@ export default function StoreProduct() {
                   <span>Total</span>
                   <span className="hide-sm" />
                   <span className="text-right">{stock}</span>
-                  <span className="text-right hide-sm">{totalReserved}</span>
-                  <span className="text-right hide-sm">{product.openToShop}</span>
+                  <span className="text-right hide-sm">{position.reserved}</span>
+                  <span className="text-right hide-sm">{position.available}</span>
                   <span className="text-right hide-sm">{value === null ? "—" : money(value)}</span>
                   <span />
                 </GridRow>

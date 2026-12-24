@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISCARD_REASONS, formatUnitPrice, validateDiscard, validateProduct, type ProductDraft } from "./store-data";
+import { DISCARD_REASONS, formatUnitPrice, validateDiscard, validateProduct, withWeeklyHold, type ProductDraft } from "./store-data";
 
 const draft = (over: Partial<ProductDraft> = {}): ProductDraft => ({
   name: over.name ?? "Milk",
@@ -97,5 +97,25 @@ describe("formatUnitPrice", () => {
     expect(formatUnitPrice({ id: 1, name: "Milk", unit: "gallon", price: null, forecast_override: null })).toBe(
       "— / gallon",
     );
+  });
+});
+
+describe("withWeeklyHold", () => {
+  const batch = (id: number, produced_date: string, quantity: number, reserved = 0) => ({
+    id, product_id: 1, produced_date, quantity, reserved, herd_animal_id: null,
+  });
+
+  it("moves the hold from available to reserved, oldest milk first", () => {
+    const batches = [batch(3, "2026-12-24", 1.5), batch(2, "2026-12-23", 3), batch(1, "2026-12-22", 6, 1)];
+    const got = withWeeklyHold({ onHand: 10.5, claimed: 1, openToShop: 9.5, batches }, 6);
+    expect(got.reserved).toBe(7);
+    expect(got.available).toBe(3.5);
+    expect([...got.heldByBatch]).toEqual([[1, 5], [2, 1]]);
+  });
+
+  it("never holds more than there is", () => {
+    const got = withWeeklyHold({ onHand: 4, claimed: 1, openToShop: 3, batches: [batch(1, "2026-12-22", 4, 1)] }, 6);
+    expect(got.reserved).toBe(4);
+    expect(got.available).toBe(0);
   });
 });

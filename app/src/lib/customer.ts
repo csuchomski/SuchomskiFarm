@@ -34,7 +34,8 @@ export interface ShopProduct {
   /** How many of the farm's jars one unit goes home in — 2 for milk by the
    * gallon. Null for anything not sold in jars. See lib/jars.ts. */
   jars_per_unit: number | null;
-  /** Batch quantity minus what's already reserved. */
+  /** What a customer can reserve: stock less what's reserved and what's held
+   * for weekly pickups coming up. The database's own figure (product_stats). */
   available: number;
   /** The farm's choice to take it off the shelf while none is available (097). */
   hide_when_empty?: boolean;
@@ -202,23 +203,29 @@ export async function restoreMyAccount(): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * Everything for sale, and how much of each can be reserved.
+ *
+ * `shoppable` rather than a sum of batches: a customer can't read other
+ * people's weekly orders, so only the database can take the hold off — and
+ * it's the same limit reserve_product() enforces.
+ */
 export async function fetchShop(): Promise<ShopProduct[]> {
-  const [productsRes, batchesRes] = await Promise.all([
+  const [productsRes, statsRes] = await Promise.all([
     supabase.from("products").select("id, name, unit, price, business_id, type_code, jars_per_unit, hide_when_empty").order("name"),
-    supabase.from("inventory_batches").select("product_id, quantity, reserved"),
+    supabase.rpc("product_stats"),
   ]);
   if (productsRes.error) throw new Error(`products: ${productsRes.error.message}`);
-  if (batchesRes.error) throw new Error(`inventory_batches: ${batchesRes.error.message}`);
+  if (statsRes.error) throw new Error(`product_stats: ${statsRes.error.message}`);
 
-  const batches = (batchesRes.data ?? []) as { product_id: number; quantity: number; reserved: number }[];
+  const stats = (statsRes.data ?? []) as { product_id: number; shoppable: number }[];
+  const shoppable = new Map(stats.map((s) => [s.product_id, Number(s.shoppable)]));
 
   return ((productsRes.data ?? []) as Omit<ShopProduct, "available">[]).map((p) => {
-    const mine = batches.filter((b) => b.product_id === p.id);
-    const available = mine.reduce((s, b) => s + (Number(b.quantity) - Number(b.reserved)), 0);
     return {
       ...p,
       jars_per_unit: p.jars_per_unit == null ? null : Number(p.jars_per_unit),
-      available: Math.round(available * 1000) / 1000,
+      available: Math.round((shoppable.get(p.id) ?? 0) * 1000) / 1000,
     };
   });
 }

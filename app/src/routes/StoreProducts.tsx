@@ -193,7 +193,7 @@ function ProductCard({ product: p, held }: { product: ProductWithInventory; held
         <span>Value</span>
         <span>{value === null || stock === 0 ? "—" : money(value)}</span>
       </div>
-      {p.hide_when_empty && Number(p.openToShop) <= 0 && <div className="product-card__hidden">Hidden in store</div>}
+      {p.hide_when_empty && available <= 0 && <div className="product-card__hidden">Hidden in store</div>}
     </Link>
   );
 }
